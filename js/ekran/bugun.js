@@ -1,0 +1,105 @@
+import { h, dugme, yuvarlak, logo } from './ortak.js';
+import { ayarlar, veri, sinavGunu } from '../durum.js';
+import { setOku, setBaslat, gunlukAdet, denemeOku, denemeHavuzu } from '../setler.js';
+import { gunFark, gunStr } from '../mantik/tarih.js';
+import { zamaniGeldi, OGRENILDI } from '../mantik/tekrar.js';
+import { dersIzgarasi, oturumSuz } from './dersler.js';
+import { kalanMs, sureYaz } from '../mantik/deneme.js';
+import { hafta } from '../mantik/istatistik.js';
+import { KIMLIK } from '../kimlik.js';
+
+let oturum = ''; // Son seçilen oturum uygulama açıkken hatırlanır.
+const git = (yol) => { location.hash = yol; };
+
+export function sinavYazisi(gun) {
+  const k = gunFark(gun, sinavGunu);
+  return k > 1 ? `TYT'ye ${k} gün` : k === 1 ? 'TYT yarın' : k === 0 ? 'TYT bugün' : null;
+}
+
+export async function bugunEkrani(kok) {
+  const v = await veri();
+  const set = await setOku('gunluk', v);
+  const serbest = await setOku('serbest', v);
+  const biten = set ? set.idler.filter((i) => set.sonuclar[i]).length : 0;
+  const suruyor = set && biten < set.idler.length;
+  const adet = gunlukAdet(v);
+  const gelen = v.canli.filter((s) => zamaniGeldi(s, v.gun) && !v.cozulenler.has(s.id)).length;
+  const sinav = sinavYazisi(v.gun);
+
+  const basla = async (tur) => { if (await setBaslat(tur)) git(`#/coz/${tur}`); };
+  const ust = h('header', { class: 'marka' }, logo(), h('span', {}, KIMLIK.ad), sinav && h('span', { class: 'sinav' }, sinav));
+
+  if (!v.canli.length) {
+    kok.replaceChildren(ust, h('section', { class: 'kahraman bos' },
+      h('h1', {}, 'Çözemediğin ilk soruyu ekle'),
+      h('p', {}, 'Denemede ya da test kitabında takıldığın soruyu fotoğrafla. 3, 7 ve 21 gün sonra yeniden karşına çıkar, üçünü de geçince öğrenilmiş sayılır.'),
+      h('div', { class: 'aralik', role: 'img', 'aria-label': 'Ekle, 3 gün, 7 gün, 21 gün' },
+        [['Ekle', 0], ['3 gün', 1], ['7 gün', 2], ['21 gün', 3]].map(([ad, n]) => h('div', {}, yuvarlak(n), h('span', {}, ad)))),
+      dugme('İlk soruyu ekle', () => git('#/ekle'), { cins: 'ana buyuk', ikon: 'ekle' })));
+    return null;
+  }
+
+  let baslik, alt, eylem, daire;
+  if (suruyor) {
+    baslik = `${set.idler.length - biten} soru kaldı`;
+    alt = 'Bugünün seti yarım. Kaldığın sorudan devam edersin.';
+    eylem = dugme('Devam et', () => git('#/coz/gunluk'), { cins: 'ana buyuk', ikon: 'ileri', id: 'basla' });
+    daire = set.idler.map((id) => (set.sonuclar[id] ? 3 : 0));
+  } else if (set && !gelen) {
+    baslik = 'Bugünün seti tamam';
+    alt = 'İstersen karışık birkaç soru daha çöz.';
+    eylem = dugme('Biraz daha çöz', () => basla('serbest'), { cins: 'ana buyuk', id: 'basla' });
+    daire = set.idler.map(() => 3);
+  } else if (adet) {
+    baslik = `Bugün ${adet} soru`;
+    alt = gelen >= adet ? 'Hepsinin tekrar günü geldi.' : gelen ? `${gelen} tanesinin tekrar günü geldi, kalanı havuzdan.` : 'Tekrar günü gelen yok, havuzdan karışık seçilecek.';
+    eylem = dugme('Çözmeye başla', () => basla('gunluk'), { cins: 'ana buyuk', ikon: 'ileri', id: 'basla' });
+    daire = Array(adet).fill(0);
+  } else {
+    baslik = 'Bugünlük bu kadar';
+    alt = v.canli.every((s) => s.basamak >= OGRENILDI) ? 'Havuzdaki her soru öğrenildi. Yeni soru ekleyebilirsin.' : 'Havuzdaki soruları bugün çözdün. Yeni soru ekle ya da yeniden çöz.';
+    eylem = dugme('Soru ekle', () => git('#/ekle'), { cins: 'ana buyuk', ikon: 'ekle', id: 'basla' });
+    daire = [];
+  }
+
+  const deneme = await denemeOku(v);
+  const izgara = h('div');
+  const izgaraCiz = () => izgara.replaceChildren(dersIzgarasi(v, oturum, (id) => git(`#/ders/${id}`)));
+  const idler = [...new Set(v.canli.map((s) => s.ders))];
+  const suz = oturumSuz(idler, oturum, (x) => { oturum = x; izgaraCiz(); });
+  if (!suz) oturum = '';
+  izgaraCiz();
+  const h1 = hafta(v.denemeler, v.gun);
+  const yedekGun = ayarlar.sonYedek ? gunFark(gunStr(new Date(ayarlar.sonYedek)), v.gun) : null;
+
+  kok.replaceChildren(ust,
+    h('section', { class: 'kahraman' },
+      h('h1', {}, baslik), h('p', {}, alt),
+      daire.length > 0 && h('div', { class: 'optik', 'aria-hidden': 'true' }, daire.map((n) => yuvarlak(n))),
+      eylem),
+    v.canli.length >= 10 && (yedekGun === null || yedekGun >= 14) && h('a', { class: 'uyari', href: '#/ayarlar' },
+      yedekGun === null ? `${v.canli.length} sorun var, henüz yedeğin yok. Yedek al` : `Son yedek ${yedekGun} gün önce. Yedek al`),
+    h('section', {}, h('div', { class: 'baslik-satir' }, h('h2', {}, 'Ders seç'), suz), izgara),
+    h('div', { class: 'iki-sutun esit' },
+      (deneme && !deneme.bitti || denemeHavuzu(v).length > 0) && h('section', {}, h('h2', {}, 'Mini deneme'),
+        deneme && !deneme.bitti
+          ? h('p', {}, `Yarım denemen var: ${Object.keys(deneme.cevaplar).length} / ${deneme.idler.length} cevaplandı${deneme.sureMs ? `, ${sureYaz(kalanMs(deneme))} kaldı` : ''}.`)
+          : h('p', {}, 'Havuzundan karışık sorularla süreli çöz, sonucu en sonda gör.'),
+        h('div', { class: 'satir' },
+          deneme && !deneme.bitti ? dugme('Denemeye devam et', () => git('#/deneme'), { cins: 'ana', id: 'deneme-ac' }) : dugme('Deneme hazırla', () => git('#/deneme/yeni'), { ikon: 'saat', id: 'deneme-ac' }),
+          deneme?.bitti && dugme('Son sonuç', () => git('#/deneme'), { cins: 'sade' }))),
+      h('section', {}, h('h2', {}, 'Bu hafta'),
+        h('p', { class: 'buyuk-yazi' }, h1.gunSayisi ? `${h1.gunSayisi} gün çalıştın, ${h1.soruSayisi} soru çözdün.` : 'Bu hafta henüz soru çözmedin.'),
+        haftaSatiri(h1, v.gun),
+        h('div', { class: 'satir' },
+          serbest && serbest.idler.some((i) => !serbest.sonuclar[i]) && dugme('Yarım seti sürdür', () => git('#/coz/serbest')),
+          v.canli.some((s) => s.basamak < OGRENILDI) && dugme('Karışık çöz', () => basla('serbest'))))));
+  return null;
+}
+
+const GUN_ADI = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+export function haftaSatiri(hf, gun) {
+  return h('ol', { class: 'hafta' }, hf.gunler.map((g, i) => h('li', { class: g.gun === gun ? 'bugun' : '' },
+    h('i', { class: `yuvarlak ${g.sayi ? 'd3' : 'd0'}` }, g.sayi ? String(g.sayi) : ''),
+    h('span', {}, GUN_ADI[i], h('span', { class: 'okur' }, `: ${g.sayi} soru`)))));
+}

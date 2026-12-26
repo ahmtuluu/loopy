@@ -1,0 +1,111 @@
+// Gemini sağlayıcısı (Interactions API). Belgeler 26 Aralık 2026'da okundu:
+// aistudio.google.com/docs/models/gemini-helium, /structured-output, /image-understanding, /api-errors
+// Belge örneklerindeki Api-Revision başlığı bilerek yok: tarayıcı ön isteği onunla 403 alıyor.
+// Yayımlanan uygulamada anahtar cihazda tutulmaz; araya kendi sunucun girer.
+import { YzHatasi, ANLATIM_ISTEGI, ANLATIM_SEMASI, KONU_SEMASI, konuIstegi, anlatimDogrula, konuDogrula } from '../mantik/yapay-zeka.js';
+
+export const VARSAYILAN_MODEL = 'gemini-helium';
+const ADRES = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+const SURE = 120000;
+const BEKLEMELER = [1500, 4000];
+const ENGEL = /safety|recitation|prohibited|spii|blocklist|content_blocked/i;
+
+export { anahtarBicimi } from '../mantik/kurulum-kodu.js';
+export const modelBicimi = (m) => /^[a-z0-9][a-z0-9.-]{2,80}$/.test(m);
+
+async function base64(blob) {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
+  return btoa(s);
+}
+
+/** Hata gövdesi iki biçimde gelebiliyor: { error: { code: 'metin' } } ya da [{ error: { code: 403, status, details } }]. */
+export function hataTuru(durum, govde) {
+  const e = (Array.isArray(govde) ? govde[0] : govde)?.error ?? {};
+  const iz = [e.code, e.status, ...(Array.isArray(e.details) ? e.details.map((d) => d?.reason) : [])].join(' ').toLowerCase();
+  if (ENGEL.test(iz)) return 'engel';
+  if (durum === 401 || /authentication|api_key_invalid/.test(iz)) return 'anahtar';
+  if (durum === 402) return 'odeme';
+  if (durum === 403) return 'izin';
+  if (durum === 404) return 'model';
+  if (durum === 429) return /quota_exceeded/.test(iz) ? 'kota' : 'yogun';
+  if (durum === 408 || durum === 504) return 'zaman';
+  if (durum >= 500) return 'sunucu';
+  return 'istek';
+}
+
+export function metniAl(c) {
+  if ((c?.errors ?? []).some((e) => ENGEL.test(e?.code ?? ''))) throw new YzHatasi('engel');
+  if (c?.status === 'incomplete') throw new YzHatasi('yarim');
+  const metin = (Array.isArray(c?.steps) ? c.steps : []).filter((s) => s?.type === 'model_output')
+    .flatMap((s) => (Array.isArray(s.content) ? s.content : [])).filter((p) => p?.type === 'text' && typeof p.text === 'string').map((p) => p.text).join('');
+  if (!metin) throw new YzHatasi(c?.status === 'failed' ? 'sunucu' : 'bozuk');
+  return metin;
+}
+
+const bekle = (ms, isaret) => new Promise((ok, red) => {
+  const z = setTimeout(ok, ms);
+  isaret?.addEventListener('abort', () => { clearTimeout(z); red(new YzHatasi('iptal')); }, { once: true });
+});
+
+async function birKez(govde, anahtar, isaret, getir, sure) {
+  const kes = new AbortController();
+  let doldu = false;
+  const z = setTimeout(() => { doldu = true; kes.abort(); }, sure);
+  const iptal = () => kes.abort();
+  isaret?.addEventListener('abort', iptal, { once: true });
+  try {
+    // Yalnız site kökü gider: web sitesiyle sınırlanmış eski tür anahtarlar bunu ister.
+    const c = await getir(ADRES, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': anahtar }, body: govde,
+      signal: kes.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'strict-origin', redirect: 'error',
+    });
+    const veri = await c.json().catch((e) => { if (kes.signal.aborted) throw e; return null; });
+    if (!c.ok) throw new YzHatasi(hataTuru(c.status, veri));
+    return metniAl(veri);
+  } catch (e) {
+    if (e instanceof YzHatasi) throw e;
+    if (doldu) throw new YzHatasi('zaman');
+    if (isaret?.aborted) throw new YzHatasi('iptal');
+    throw new YzHatasi('internet');
+  } finally {
+    clearTimeout(z);
+    isaret?.removeEventListener('abort', iptal);
+  }
+}
+
+/** ayar(): { anahtar, model } döner. Anahtar yalnız istek anında okunur, burada tutulmaz. */
+export function geminiSaglayici(ayar, { getir = (...a) => fetch(...a), sure = SURE, beklemeler = BEKLEMELER } = {}) {
+  async function iste({ metin, gorsel, sema, dusunme, isaret }) {
+    const { anahtar, model } = await ayar();
+    if (!anahtar) throw new YzHatasi('anahtar');
+    if (globalThis.navigator?.onLine === false) throw new YzHatasi('internet');
+    const govde = JSON.stringify({
+      model, store: false,
+      input: [{ type: 'text', text: metin }, ...(gorsel ? [{ type: 'image', data: await base64(gorsel), mime_type: gorsel.type }] : [])],
+      ...(sema ? { response_format: { type: 'text', mime_type: 'application/json', schema: sema } } : {}),
+      generation_config: { thinking_level: dusunme },
+    });
+    if (isaret?.aborted) throw new YzHatasi('iptal');
+    for (let i = 0; ; i++) {
+      try {
+        return await birKez(govde, anahtar, isaret, getir, sure);
+      } catch (e) {
+        if (i >= beklemeler.length || !['yogun', 'sunucu'].includes(e.tur) || isaret?.aborted) throw e;
+        await bekle(beklemeler[i] * (1 + Math.random() * 0.3), isaret);
+      }
+    }
+  }
+  return {
+    ad: 'Gemini',
+    // Kayıtlı doğru şık bilerek gönderilmez: model ona uydurma gerekçe yazmasın, karşılaştırma anlamlı kalsın.
+    async anlat({ gorsel, isaret }) {
+      return anlatimDogrula(await iste({ metin: ANLATIM_ISTEGI, gorsel, sema: ANLATIM_SEMASI, dusunme: 'high', isaret }));
+    },
+    async konuOner({ gorsel, konular, isaret }) {
+      return konuDogrula(await iste({ metin: konuIstegi(konular), gorsel, sema: KONU_SEMASI, dusunme: 'low', isaret }), konular);
+    },
+    async dene({ isaret } = {}) { await iste({ metin: 'Yalnız "tamam" yaz.', dusunme: 'minimal', isaret }); },
+  };
+}
