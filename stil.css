@@ -385,3 +385,28 @@ body.odak #bildirim { bottom: auto; top: calc(60px + env(safe-area-inset-top)); 
 .kur-parola { font: 600 1.35rem/1.4 ui-monospace, Consolas, "Roboto Mono", monospace; letter-spacing: .04em; min-height: 60px; }
 .kur-adimlar { list-style: decimal; padding-left: 1.4em; display: grid; gap: 6px; }
 @media (max-width: 420px) { .kur-parola { font-size: 1.05rem; letter-spacing: 0; } }
+
+/* Nasıl kullanılır */
+.ses-kaynak { font-size: .8rem; letter-spacing: 0; white-space: nowrap; }
+.nasil-ac { text-decoration: none; }
+.baslangic > .nasil-ac { justify-self: end; }
+a.dugme.nasil-ac .simge { fill: currentColor; stroke-width: 1; }
+.nasil-serit { display: flex; align-items: center; gap: 4px; background: var(--secili); border-radius: var(--yaricap); padding: 4px 6px 4px 4px; margin-block: -8px; }
+.nasil-serit .nasil-ac { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 4px 14px; font-weight: 650; border-radius: 12px; }
+.nasil-serit .nasil-ac .simge { width: 34px; height: 34px; padding: 7px; border-radius: 50%; background: var(--sari); color: #231c05; fill: currentColor; stroke-width: 1; }
+.nasil-duzen { display: grid; gap: 24px; }
+@media (min-width: 1100px) { .nasil-duzen { grid-template-columns: minmax(0, 1fr) 270px; } }
+.video-yer { display: grid; gap: 10px; align-content: start; scroll-margin-top: 12px; }
+.video-yer video { width: 100%; aspect-ratio: 16 / 9; background: #0b1f19; border-radius: 16px; display: block; }
+.video-yer video:fullscreen { border-radius: 0; }
+.video-alt small { margin-left: auto; }
+.video-alt .dugme.ana .simge { fill: currentColor; }
+.video-yok { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; padding: 22px; border-radius: 4px 16px 16px 4px; background: var(--yuzey); border-left: 5px solid var(--sari); }
+.video-yok > div { flex: 1 1 260px; display: grid; gap: 4px; }
+.nasil-duzen > section { display: grid; gap: 10px; align-content: start; }
+.bolumler li + li { border-top: 1px solid var(--cizgi); }
+.bolumler button { width: 100%; min-height: 50px; display: flex; align-items: center; gap: 12px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; text-align: left; font-weight: 600; }
+.bolumler button[aria-current] { background: var(--secili); }
+.bolum-sure { color: var(--soluk); font-variant-numeric: tabular-nums; font-weight: 500; min-width: 2.6em; }
+.yazili-govde { display: grid; gap: 20px; padding-top: 6px; }
+.yazili-govde section { display: grid; gap: 4px; } .yazili-govde p { max-width: 64ch; }

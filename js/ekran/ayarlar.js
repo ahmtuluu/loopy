@@ -163,6 +163,7 @@ export async function ayarlarEkrani(kok) {
 
   kok.replaceChildren(h('h1', {}, 'Ayarlar'),
     h('div', { class: 'ayar-listesi' },
+      h('section', {}, h('a', { class: 'dugme nasil-ac', href: '#/nasil/ayarlar', id: 'nasil-ayar' }, simge('oynat'), h('span', {}, 'Nasıl kullanılır?'))),
       h('section', {}, h('h2', {}, 'Alan'), secenekler({ baslik: 'Alan', liste: ALANLAR.map(({ id, ad }) => ({ id, ad })), deger: ayarlar.alan, degisince: degis('alan') }), h('p', { class: 'ipucu' }, 'Değiştirirsen kayıtlı sorular silinmez, yalnız ders listesi değişir.')),
       h('section', {}, h('h2', {}, 'Günlük soru sayısı'), secenekler({ baslik: 'Günlük soru sayısı', liste: [5, 10, 15, 20, 30].map((n) => ({ id: String(n), ad: String(n) })), deger: String(ayarlar.gunluk), degisince: (d) => degis('gunluk')(Number(d)) })),
       h('section', {}, h('h2', {}, 'Tema'), secenekler({ baslik: 'Tema', liste: [{ id: 'sistem', ad: 'Cihaza uy' }, { id: 'acik', ad: 'Açık' }, { id: 'koyu', ad: 'Koyu' }], deger: ayarlar.tema, degisince: degis('tema', temaUygula) })),

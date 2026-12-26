@@ -4,7 +4,7 @@ import { gunStr } from './mantik/tarih.js';
 import { SINAV_GUNU, guncelKonu } from './mantik/mufredat.js';
 import { konuOzeti } from './mantik/istatistik.js';
 
-export const VARSAYILAN = { alan: null, gunluk: 10, tema: 'sistem', sonDers: null, sonKonular: {}, kalemVar: false, sonYedek: null, yzModel: null, yzOnay: false, denemeAdet: 20, denemeSure: 30 };
+export const VARSAYILAN = { alan: null, gunluk: 10, tema: 'sistem', sonDers: null, sonKonular: {}, kalemVar: false, sonYedek: null, yzModel: null, yzOnay: false, denemeAdet: 20, denemeSure: 30, nasilGizli: false };
 export const ayarlar = { ...VARSAYILAN };
 export const sinavGunu = SINAV_GUNU;
 export const bugun = () => gunStr(new Date());

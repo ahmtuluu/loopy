@@ -14,10 +14,11 @@ import { ayarlarEkrani } from './ekran/ayarlar.js';
 import { dersEkrani } from './ekran/dersler.js';
 import { denemeEkrani } from './ekran/deneme.js';
 import { kurulumEkrani } from './ekran/kurulum.js';
+import { nasilEkrani } from './ekran/nasil.js';
 import { yzKur } from './servis/yz-kur.js';
 
-const EKRANLAR = { bugun: bugunEkrani, ekle: ekleEkrani, coz: cozEkrani, havuz: havuzEkrani, soru: soruEkrani, profil: profilEkrani, ayarlar: ayarlarEkrani, ders: dersEkrani, deneme: denemeEkrani };
-const UST_MENU = { soru: 'havuz', ders: 'bugun', deneme: 'bugun' };
+const EKRANLAR = { bugun: bugunEkrani, ekle: ekleEkrani, coz: cozEkrani, havuz: havuzEkrani, soru: soruEkrani, profil: profilEkrani, ayarlar: ayarlarEkrani, ders: dersEkrani, deneme: denemeEkrani, nasil: nasilEkrani };
+const UST_MENU = { soru: 'havuz', ders: 'bugun', deneme: 'bugun', nasil: 'bugun' };
 const MENU = [['bugun', 'Bugün'], ['havuz', 'Havuz'], ['ekle', 'Ekle'], ['profil', 'Profil'], ['ayarlar', 'Ayarlar']];
 const SILME_SURESI = 30 * 86400000;
 
@@ -49,14 +50,16 @@ async function git() {
     await kurulumEkrani(ana, kod, git);
     return;
   }
-  menu.hidden = false;
-  if (!ayarlar.alan) {
-    menu.hidden = true;
+  const [ad, ...parca] = location.hash.replace(/^#\//, '').split('/');
+  const benim = ++sira;
+  // Alan seçilmeden yalnız kullanım videosu açılır, geri dönünce seçim ekranı gelir.
+  menu.hidden = !ayarlar.alan;
+  if (!ayarlar.alan && ad !== 'nasil') {
+    kapat?.();
+    kapat = null;
     baslangicEkrani(ana, git);
     return;
   }
-  const benim = ++sira;
-  const [ad, ...parca] = location.hash.replace(/^#\//, '').split('/');
   const secili = Object.hasOwn(EKRANLAR, ad) ? ad : 'bugun';
   kapat?.();
   kapat = null;

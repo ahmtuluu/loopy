@@ -1,5 +1,6 @@
-import { h, dugme, yuvarlak, logo } from './ortak.js';
-import { ayarlar, veri, sinavGunu } from '../durum.js';
+import { h, dugme, ikonDugme, simge, yuvarlak, logo, bildir } from './ortak.js';
+import { hataMetni } from '../veri/depo.js';
+import { ayarlar, ayarla, veri, sinavGunu } from '../durum.js';
 import { setOku, setBaslat, gunlukAdet, denemeOku, denemeHavuzu } from '../setler.js';
 import { gunFark, gunStr } from '../mantik/tarih.js';
 import { zamaniGeldi, OGRENILDI } from '../mantik/tekrar.js';
@@ -16,6 +17,17 @@ export function sinavYazisi(gun) {
   return k > 1 ? `TYT'ye ${k} gün` : k === 1 ? 'TYT yarın' : k === 0 ? 'TYT bugün' : null;
 }
 
+/** Kullanım videosu şeridi. Kapatılınca bir daha çıkmaz, Ayarlar'da durur. */
+function nasilSeridi() {
+  if (ayarlar.nasilGizli) return [];
+  const serit = h('div', { class: 'nasil-serit' },
+    h('a', { class: 'nasil-ac', href: '#/nasil' }, simge('oynat'), h('span', {}, 'Nasıl kullanılır?')),
+    ikonDugme('Bunu gizle', 'kapat', async () => {
+      try { await ayarla('nasilGizli', true); serit.remove(); bildir('Gizlendi. Videoyu Ayarlar\'dan açabilirsin.'); } catch (e) { bildir(hataMetni(e)); }
+    }, { id: 'nasil-gizle' }));
+  return [serit];
+}
+
 export async function bugunEkrani(kok) {
   const v = await veri();
   const set = await setOku('gunluk', v);
@@ -30,7 +42,7 @@ export async function bugunEkrani(kok) {
   const ust = h('header', { class: 'marka' }, logo(), h('span', {}, KIMLIK.ad), sinav && h('span', { class: 'sinav' }, sinav));
 
   if (!v.canli.length) {
-    kok.replaceChildren(ust, h('section', { class: 'kahraman bos' },
+    kok.replaceChildren(ust, ...nasilSeridi(), h('section', { class: 'kahraman bos' },
       h('h1', {}, 'Çözemediğin ilk soruyu ekle'),
       h('p', {}, 'Denemede ya da test kitabında takıldığın soruyu fotoğrafla. 3, 7 ve 21 gün sonra yeniden karşına çıkar, üçünü de geçince öğrenilmiş sayılır.'),
       h('div', { class: 'aralik', role: 'img', 'aria-label': 'Ekle, 3 gün, 7 gün, 21 gün' },
@@ -72,7 +84,8 @@ export async function bugunEkrani(kok) {
   const h1 = hafta(v.denemeler, v.gun);
   const yedekGun = ayarlar.sonYedek ? gunFark(gunStr(new Date(ayarlar.sonYedek)), v.gun) : null;
 
-  kok.replaceChildren(ust,
+  // replaceChildren "false" değerini yazı olarak basar; koşullu bölümler süzülür.
+  kok.replaceChildren(...[ust, ...nasilSeridi(),
     h('section', { class: 'kahraman' },
       h('h1', {}, baslik), h('p', {}, alt),
       daire.length > 0 && h('div', { class: 'optik', 'aria-hidden': 'true' }, daire.map((n) => yuvarlak(n))),
@@ -93,7 +106,7 @@ export async function bugunEkrani(kok) {
         haftaSatiri(h1, v.gun),
         h('div', { class: 'satir' },
           serbest && serbest.idler.some((i) => !serbest.sonuclar[i]) && dugme('Yarım seti sürdür', () => git('#/coz/serbest')),
-          v.canli.some((s) => s.basamak < OGRENILDI) && dugme('Karışık çöz', () => basla('serbest'))))));
+          v.canli.some((s) => s.basamak < OGRENILDI) && dugme('Karışık çöz', () => basla('serbest')))))].filter(Boolean));
   return null;
 }
 

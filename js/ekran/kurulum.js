@@ -38,7 +38,7 @@ export async function kurulumEkrani(kok, kod, bitince) {
         let not = '';
         try { await anahtarDene(anahtar, seciliModel()); } catch (e) {
           // Geçersiz anahtar çalışan birinin üstüne yazılmaz. Geçici sorunlarda kaydedilir.
-          if (['anahtar', 'izin'].includes(e.tur)) { yaz('Parola doğru ama linkteki anahtar çalışmıyor. Ahmet\'ten yeni link iste.', 'hata'); return; }
+          if (['anahtar', 'izin'].includes(e.tur)) { yaz('Parola doğru ama linkteki anahtar çalışmıyor. Abinden yeni link iste.', 'hata'); return; }
           not = hataMetni(e);
         }
         await anahtarYaz(anahtar);
@@ -48,7 +48,7 @@ export async function kurulumEkrani(kok, kod, bitince) {
       } catch (e) { yaz(hataMetni(e), 'hata'); } finally { tus.disabled = false; }
     }, { cins: 'ana buyuk', id: 'kur-tamam' });
     giris.addEventListener('keydown', (o) => { if (o.key === 'Enter' && !tus.disabled) tus.click(); });
-    cerceve(h('h1', {}, 'Ahmet\'in verdiği parolayı yaz'), h('p', {}, '20 rakam. Boşluklar kendiliğinden gelir. Bunu bir kez yapacaksın.'),
+    cerceve(h('h1', {}, 'Abinin verdiği parolayı yaz'), h('p', {}, '20 rakam. Boşluklar kendiliğinden gelir. Bunu bir kez yapacaksın.'),
       h('label', { for: 'kur-parola', class: 'alan-adi' }, 'Parola'), giris, durum,
       h('div', { class: 'satir' }, tus, dugme('Sonra', bitince, { cins: 'sade' })),
       !kurulu() && h('details', {}, h('summary', {}, 'Uygulamayı başka tarayıcıdan mı kurdun?'), h('div', { class: 'ek-alan' },
