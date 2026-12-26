@@ -3,6 +3,7 @@ import { h, s, dugme, ikonDugme, secenekler } from './ortak.js';
 import { veri } from '../durum.js';
 import { setBaslat } from '../setler.js';
 import { DERSLER, ders as dersBul, konu as konuBul } from '../mantik/mufredat.js';
+import { KONU_M } from '../metinler.js';
 import { dersOzeti, EN_AZ_DENEME } from '../mantik/istatistik.js';
 import { zamaniGeldi } from '../mantik/tekrar.js';
 
@@ -51,7 +52,7 @@ export async function dersEkrani(kok, [id]) {
       dugme('Bu dersten çöz', () => basla(null), { cins: 'ana buyuk', ikon: 'ileri', id: 'ders-coz' })),
     h('section', {}, h('h2', {}, 'Ya da tek konu seç'),
       h('ul', { class: 'konu-listesi' }, konular.map((k) => h('li', {}, h('button', { type: 'button', onclick: () => basla(k.konu) },
-        h('span', { class: 'konu-ad' }, konuBul(k.konu).ad, h('small', {}, `${k.sorular.length} soru, ${k.ogrenilen} öğrenildi`)),
+        h('span', { class: 'konu-ad' }, konuBul(k.konu).ad, h('small', {}, `${k.sorular.length} soru, ${k.ogrenilen} öğrenildi${konuBul(k.konu).eski ? `, ${KONU_M.eski}` : ''}`)),
         h('span', { class: `etiket ${k.durum.id}` }, k.durum.ad, k.durum.id === 'az' && h('small', {}, ` ${k.denemeler.length}/${EN_AZ_DENEME}`))))))));
   return null;
 }

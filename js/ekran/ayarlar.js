@@ -1,9 +1,13 @@
-import { h, simge, dugme, secenekler, bildir, sor, damga, logo, dosyaGirisi } from './ortak.js';
+import { h, simge, dugme, ikonDugme, secenekler, bildir, sor, damga, logo, dosyaGirisi } from './ortak.js';
 import * as depo from '../veri/depo.js';
-import { ayarlar, ayarla, ayarlariOku, temaUygula, sinavGunu } from '../durum.js';
-import { ALANLAR, KAYNAK } from '../mantik/mufredat.js';
+import { ayarlar, ayarla, ayarlariOku, temaUygula, bugun, sinavGunu } from '../durum.js';
+import { ALANLAR, KAYNAK, SINAV } from '../mantik/mufredat.js';
 import { yedekOlustur, yedekCoz, birlestir } from '../mantik/yedek.js';
-import { gunYaz, gunStr } from '../mantik/tarih.js';
+import { gunEkle, gunGecerli, gunYaz, gunStr } from '../mantik/tarih.js';
+import { molaEngeli, MOLA_GERI, MOLA_ILERI } from '../mantik/orman.js';
+import { saatGecerli } from '../mantik/hatirlatma.js';
+import { bildirimVar, bildirimAcik, bildirimAc, bildirimKapat, takvimIndir } from '../servis/hatirlatici.js';
+import { HATIRLAT_M, KONU_M, MOLA_M, SINAV_M } from '../metinler.js';
 import { KIMLIK } from '../kimlik.js';
 import { yzKur, anahtarYaz, anahtarSil, anahtarDene, seciliModel } from '../servis/yz-kur.js';
 import { kodAc, kodAyikla } from '../mantik/kurulum-kodu.js';
@@ -101,6 +105,79 @@ async function yapayZekaBolumu() {
   return yer;
 }
 
+const durumSatiri = () => h('p', { class: 'durum-yazi', role: 'status' });
+const soyle = (yer, metin, cins = 'hata') => { yer.className = `durum-yazi ${cins}`; yer.textContent = metin; };
+
+/** Tarih ÖSYM'den gelene kadar kullanıcı yazabilir; yazdığı, uygulamanın bildiğinin önüne geçer. */
+function sinavBolumu() {
+  const yer = h('section', { id: 'sinav-bolum' });
+  const ciz = () => {
+    const durum = durumSatiri();
+    const giris = h('input', { id: 'sinav-gun', class: 'giris', type: 'date', min: gunEkle(bugun(), 1), max: '2030-12-31', value: ayarlar.sinavGunu ?? '' });
+    giris.addEventListener('change', async () => {
+      if (!giris.value) return;
+      if (!gunGecerli(giris.value) || giris.value <= bugun()) { soyle(durum, SINAV_M.gecersiz); return; }
+      try { await ayarla('sinavGunu', giris.value); ciz(); } catch (e) { soyle(durum, depo.hataMetni(e)); }
+    });
+    yer.replaceChildren(h('h2', {}, SINAV_M.baslik),
+      h('p', {}, ayarlar.sinavGunu ? SINAV_M.yazildi(gunYaz(ayarlar.sinavGunu, true)) : SINAV.kesin ? `TYT ${gunYaz(sinavGunu, true)}.` : SINAV_M.aciklanmadi(SINAV.ay)),
+      h('p', { class: 'ipucu' }, SINAV_M.bilgi),
+      h('div', { class: 'satir tarih-satiri' }, h('label', { for: 'sinav-gun' }, SINAV_M.alan), giris,
+        ...(ayarlar.sinavGunu ? [dugme(SINAV_M.kaldir, async () => { try { await ayarla('sinavGunu', null); ciz(); } catch (e) { soyle(durum, depo.hataMetni(e)); } }, { cins: 'sade', id: 'sinav-kaldir' })] : [])), durum);
+  };
+  ciz();
+  return yer;
+}
+
+function molaBolumu() {
+  const yer = h('section', { id: 'mola-bolum' });
+  const ciz = () => {
+    const durum = durumSatiri(), gun = bugun();
+    const giris = h('input', { id: 'mola-gun', class: 'giris', type: 'date', min: gunEkle(gun, -MOLA_GERI), max: gunEkle(gun, MOLA_ILERI), value: gun });
+    const yaz = async (l) => { try { await ayarla('molalar', l.sort()); ciz(); } catch (e) { soyle(durum, depo.hataMetni(e)); } };
+    const ekle = dugme(MOLA_M.ekle, () => {
+      const engel = molaEngeli(ayarlar.molalar, giris.value, bugun());
+      if (engel) soyle(durum, MOLA_M.engel[engel]); else yaz([...ayarlar.molalar, giris.value]);
+    }, { id: 'mola-ekle' });
+    const yakin = ayarlar.molalar.filter((m) => m >= gunEkle(gun, -MOLA_GERI));
+    yer.replaceChildren(h('h2', {}, MOLA_M.baslik), h('p', { class: 'ipucu' }, MOLA_M.bilgi),
+      h('div', { class: 'satir tarih-satiri' }, h('label', { for: 'mola-gun' }, MOLA_M.alan), giris, ekle), durum,
+      ...(yakin.length ? [h('ul', { class: 'satir', id: 'molalar' }, yakin.map((m) => h('li', { class: 'mola' }, gunYaz(m),
+        // Geçmiş mola kalır: silinirse ay sınırı aşılıp yeniden yazılabilirdi.
+        m >= gun && ikonDugme(MOLA_M.sil(gunYaz(m)), 'kapat', () => yaz(ayarlar.molalar.filter((x) => x !== m))))))] : []));
+  };
+  ciz();
+  return yer;
+}
+
+function hatirlatmaBolumu() {
+  const yer = h('section', { id: 'hatirlat-bolum' });
+  const M = HATIRLAT_M;
+  const ciz = (mesaj = '', cins = 'iyi') => {
+    const durum = durumSatiri();
+    if (mesaj) soyle(durum, mesaj, cins);
+    const saat = h('input', { id: 'hatirlat-saat', class: 'giris', type: 'time', value: ayarlar.hatirlatmaSaat });
+    const acik = bildirimVar() && bildirimAcik();
+    const tus = bildirimVar() && dugme(acik ? M.kapat : M.ac, async () => {
+      tus.disabled = true;
+      try {
+        if (acik) { await bildirimKapat(); ciz(M.kapandi); return; }
+        const engel = await bildirimAc();
+        ciz(engel ?? M.acildi, engel ? 'hata' : 'iyi');
+      } catch (e) { ciz(depo.hataMetni(e), 'hata'); }
+    }, { id: 'bildirim-tus' });
+    yer.replaceChildren(...[h('h2', {}, M.baslik), h('p', { class: 'ipucu' }, M.takvimBilgi),
+      h('div', { class: 'satir tarih-satiri' }, h('label', { for: 'hatirlat-saat' }, M.saat), saat,
+        dugme(M.takvimEkle, async () => {
+          if (!saatGecerli(saat.value)) { saat.focus(); return; }
+          try { await ayarla('hatirlatmaSaat', saat.value); takvimIndir(saat.value); soyle(durum, M.takvimIndi, 'iyi'); } catch (e) { soyle(durum, depo.hataMetni(e)); }
+        }, { id: 'takvim-ekle', ikon: 'saat' })),
+      tus && h('p', { class: 'ipucu' }, M.bildirimBilgi), tus, durum].filter(Boolean));
+  };
+  ciz();
+  return yer;
+}
+
 export async function ayarlarEkrani(kok) {
   const yzBolum = await yapayZekaBolumu();
   const degis = (ad, sonra) => async (d) => {
@@ -118,7 +195,7 @@ export async function ayarlarEkrani(kok) {
       const v = await depo.tumVeri();
       if (!v.sorular.length) { bildir('Yedeklenecek soru yok.'); return; }
       const simdi = Date.now();
-      const dosya = await yedekOlustur({ ...v, ayarlar: { alan: ayarlar.alan, gunluk: ayarlar.gunluk } }, simdi);
+      const dosya = await yedekOlustur({ ...v, ayarlar: { alan: ayarlar.alan, gunluk: ayarlar.gunluk, ...(ayarlar.molalar.length && { molalar: ayarlar.molalar }), ...(ayarlar.sinavGunu && { sinavGunu: ayarlar.sinavGunu }) } }, simdi);
       const url = URL.createObjectURL(dosya);
       h('a', { href: url, download: `soru-yedegi-${gunStr(new Date())}.yedek` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -166,6 +243,7 @@ export async function ayarlarEkrani(kok) {
       h('section', {}, h('a', { class: 'dugme nasil-ac', href: '#/nasil/ayarlar', id: 'nasil-ayar' }, simge('oynat'), h('span', {}, 'Nasıl kullanılır?'))),
       h('section', {}, h('h2', {}, 'Alan'), secenekler({ baslik: 'Alan', liste: ALANLAR.map(({ id, ad }) => ({ id, ad })), deger: ayarlar.alan, degisince: degis('alan') }), h('p', { class: 'ipucu' }, 'Değiştirirsen kayıtlı sorular silinmez, yalnız ders listesi değişir.')),
       h('section', {}, h('h2', {}, 'Günlük soru sayısı'), secenekler({ baslik: 'Günlük soru sayısı', liste: [5, 10, 15, 20, 30].map((n) => ({ id: String(n), ad: String(n) })), deger: String(ayarlar.gunluk), degisince: (d) => degis('gunluk')(Number(d)) })),
+      sinavBolumu(), hatirlatmaBolumu(), molaBolumu(),
       h('section', {}, h('h2', {}, 'Tema'), secenekler({ baslik: 'Tema', liste: [{ id: 'sistem', ad: 'Cihaza uy' }, { id: 'acik', ad: 'Açık' }, { id: 'koyu', ad: 'Koyu' }], deger: ayarlar.tema, degisince: degis('tema', temaUygula) })),
       yzBolum,
       h('section', {}, h('h2', {}, 'Yedek'),
@@ -176,8 +254,8 @@ export async function ayarlarEkrani(kok) {
       kurulumVar() && h('section', {}, h('h2', {}, 'Ana ekrana ekle'), dugme('Uygulamayı kur', kur, { cins: 'ana' })),
       h('section', { class: 'hakkinda' }, h('h2', {}, 'Hakkında'),
         h('div', { class: 'marka' }, logo(), h('span', {}, KIMLIK.ad), h('small', {}, `Sürüm ${KIMLIK.surum}`)),
-        h('p', {}, `Konu başlıkları MEB'in ${KAYNAK.yil} YKS belgesiyle ${gunYaz(KAYNAK.kontrol, true)} günü karşılaştırıldı. Belge TYT ve AYT ayrımı yazmadığı için oturumlar sınıf düzeyine göre ayrıldı. Yabancı dil başlıkları soru türüdür, belgede yer almaz.`),
-        h('p', {}, `Sınav: TYT ${gunYaz(sinavGunu, true)}, AYT ve YDT ertesi gün (ÖSYM duyurusu).`),
+        h('p', {}, KONU_M.hakkinda(gunYaz(KAYNAK.kontrol, true))),
+        h('p', {}, KONU_M.eskiBilgi),
         h('p', {}, 'Fotoğraflar bu cihazda durur. Yapay zekâ düğmesine basarsan yalnız o sorunun fotoğrafı Google\'a gider. İzleme yoktur.'),
         damga())));
   return null;

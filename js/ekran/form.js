@@ -1,7 +1,8 @@
 // Soru bilgileri: ekleme ve düzenleme ekranları aynı formu kullanır.
 import { h, dugme, secenekler, dosyaGirisi, bildir } from './ortak.js';
 import { kirp } from './kirpma.js';
-import { alanDersleri, ders as dersBul, konu as konuBul } from '../mantik/mufredat.js';
+import { guncelKonu, alanDersleri, ders as dersBul, konu as konuBul } from '../mantik/mufredat.js';
+import { KONU_M } from '../metinler.js';
 import { NEDENLER } from '../mantik/istatistik.js';
 import { hataMetni } from '../veri/depo.js';
 import { ayarlar } from '../durum.js';
@@ -9,6 +10,13 @@ import { saglayiciVar } from '../servis/cozum-saglayici.js';
 import { yzIste } from './yardim.js';
 
 const SIKLAR = ['A', 'B', 'C', 'D', 'E'].map((x) => ({ id: x, ad: x }));
+
+/** Konular sınıf ve üniteye göre öbeklenir: [öbek adı, konular]. */
+function konuGruplari(d) {
+  const m = new Map();
+  for (const k of d.konular) m.set(k.grup, [...(m.get(k.grup) ?? []), k]);
+  return [...m];
+}
 
 /** deger: { ders, konu, dogru, neden, kaynak, cozum } üzerinde yerinde değişir. */
 export function soruFormu(deger, adresler, { acik = false, foto = null } = {}) {
@@ -22,14 +30,14 @@ export function soruFormu(deger, adresler, { acik = false, foto = null } = {}) {
 
   const konuCiz = () => {
     const d = dersBul(deger.ders);
-    const son = (ayarlar.sonKonular[d.id] ?? []).filter((id) => d.konular.some((k) => k.id === id)).slice(0, 3);
+    const son = [...new Set((ayarlar.sonKonular[d.id] ?? []).map(guncelKonu))].filter((id) => d.konular.some((k) => k.id === id)).slice(0, 3);
     const liste = h('select', { id: 'konu-sec', class: 'giris', onchange: (o) => { deger.konu = o.target.value || null; konuHata.textContent = ''; konuCiz(); } },
       h('option', { value: '' }, 'Konu seç'),
-      d.konular.map((k) => h('option', { value: k.id, selected: k.id === deger.konu }, k.ad)),
-      deger.konu && !d.konular.some((k) => k.id === deger.konu) && h('option', { value: deger.konu, selected: true }, `${konuBul(deger.konu).ad} (eski başlık)`));
+      konuGruplari(d).map(([grup, konular]) => { const l = konular.map((k) => h('option', { value: k.id, selected: k.id === deger.konu }, k.ad)); return grup ? h('optgroup', { label: grup }, l) : l; }),
+      deger.konu && !d.konular.some((k) => k.id === deger.konu) && h('option', { value: deger.konu, selected: true }, `${konuBul(deger.konu).ad} (${KONU_M.eski})`));
     konuYeri.replaceChildren(
       ...(son.length ? [secenekler({ baslik: 'Son kullanılan konular', liste: son.map((id) => ({ id, ad: konuBul(id).ad })), deger: deger.konu, degisince: (id) => { deger.konu = id; liste.value = id; konuHata.textContent = ''; } })] : []),
-      liste, konuHata);
+      liste, h('p', { class: 'ipucu konu-not' }, KONU_M.gecici), konuHata);
   };
   const dersCiz = () => {
     dersYeri.replaceChildren(secenekler({
@@ -53,7 +61,7 @@ export function soruFormu(deger, adresler, { acik = false, foto = null } = {}) {
   // Öneri kendiliğinden yazılmaz: kullanıcı onaylarsa ders ve konu değişir.
   const oneriYeri = h('div', { class: 'oneri', 'aria-live': 'polite' });
   const oner = foto && saglayiciVar() && dugme('Konuyu öner', async () => {
-    const konular = dersler.flatMap((x) => x.konular.filter((k) => k.ad !== 'Diğer').map((k) => ({ id: k.id, ad: `${x.tamAd}, ${k.ad}` })));
+    const konular = dersler.flatMap((x) => x.konular.filter((k) => k.ad !== 'Diğer').map((k) => ({ id: k.id, ad: `${x.tamAd}, ${k.grup ? `${k.grup}: ` : ''}${k.ad}` })));
     const id = await yzIste(oneriYeri, 'Konu aranıyor', (s, isaret) => s.konuOner({ gorsel: foto, konular, isaret }));
     if (!id) return;
     const yeni = dersler.find((x) => x.konular.some((k) => k.id === id));

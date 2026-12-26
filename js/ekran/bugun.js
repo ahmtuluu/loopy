@@ -1,19 +1,27 @@
 import { h, dugme, ikonDugme, simge, yuvarlak, logo, bildir } from './ortak.js';
 import { hataMetni } from '../veri/depo.js';
-import { ayarlar, ayarla, veri, sinavGunu } from '../durum.js';
-import { setOku, setBaslat, gunlukAdet, denemeOku, denemeHavuzu } from '../setler.js';
+import { ayarlar, ayarla, veri, sinavGunu, sinavKesin } from '../durum.js';
+import { setOku, setBaslat, gunlukAdet, gelenSayisi, toparlamaPlani, denemeOku, denemeHavuzu } from '../setler.js';
 import { gunFark, gunStr } from '../mantik/tarih.js';
-import { zamaniGeldi, OGRENILDI } from '../mantik/tekrar.js';
+import { OGRENILDI } from '../mantik/tekrar.js';
 import { dersIzgarasi, oturumSuz } from './dersler.js';
 import { kalanMs, sureYaz } from '../mantik/deneme.js';
 import { hafta } from '../mantik/istatistik.js';
 import { KIMLIK } from '../kimlik.js';
+import { SINAV } from '../mantik/mufredat.js';
+import { gelismeler, gunlukSecim } from '../mantik/gelisim.js';
+import { GELISIM_M, GERI_M, SINAV_M } from '../metinler.js';
+import { ormanKarti } from './orman.js';
 
 let oturum = ''; // Son seçilen oturum uygulama açıkken hatırlanır.
 const git = (yol) => { location.hash = yol; };
 
+export const soruKonulari = (v) => new Map(v.sorular.map((s) => [s.id, s.konu]));
+
+/** Gün açıklanmadıysa geri sayım yok, yalnız ay yazar. */
 export function sinavYazisi(gun) {
   const k = gunFark(gun, sinavGunu);
+  if (!sinavKesin) return k >= 0 ? SINAV_M.rozet(SINAV.ay) : null;
   return k > 1 ? `TYT'ye ${k} gün` : k === 1 ? 'TYT yarın' : k === 0 ? 'TYT bugün' : null;
 }
 
@@ -35,7 +43,8 @@ export async function bugunEkrani(kok) {
   const biten = set ? set.idler.filter((i) => set.sonuclar[i]).length : 0;
   const suruyor = set && biten < set.idler.length;
   const adet = gunlukAdet(v);
-  const gelen = v.canli.filter((s) => zamaniGeldi(s, v.gun) && !v.cozulenler.has(s.id)).length;
+  const gelen = gelenSayisi(v), { kacan, solgun, mola } = v.solma;
+  const plan = toparlamaPlani(v);
   const sinav = sinavYazisi(v.gun);
 
   const basla = async (tur) => { if (await setBaslat(tur)) git(`#/coz/${tur}`); };
@@ -57,6 +66,11 @@ export async function bugunEkrani(kok) {
     alt = 'Bugünün seti yarım. Kaldığın sorudan devam edersin.';
     eylem = dugme('Devam et', () => git('#/coz/gunluk'), { cins: 'ana buyuk', ikon: 'ileri', id: 'basla' });
     daire = set.idler.map((id) => (set.sonuclar[id] ? 3 : 0));
+  } else if (set?.toparlama && gelen) {
+    baslik = GERI_M.toparlaBitti;
+    alt = GERI_M.toparlaKalan(gelen);
+    eylem = dugme('Biraz daha çöz', () => basla('gunluk'), { cins: 'buyuk', id: 'basla' });
+    daire = set.idler.map(() => 3);
   } else if (set && !gelen) {
     baslik = 'Bugünün seti tamam';
     alt = 'İstersen karışık birkaç soru daha çöz.';
@@ -64,7 +78,7 @@ export async function bugunEkrani(kok) {
     daire = set.idler.map(() => 3);
   } else if (adet) {
     baslik = `Bugün ${adet} soru`;
-    alt = gelen >= adet ? 'Hepsinin tekrar günü geldi.' : gelen ? `${gelen} tanesinin tekrar günü geldi, kalanı havuzdan.` : 'Tekrar günü gelen yok, havuzdan karışık seçilecek.';
+    alt = plan ? GERI_M.toparla(plan.adet, plan.gun) : gelen >= adet ? 'Hepsinin tekrar günü geldi.' : gelen ? `${gelen} tanesinin tekrar günü geldi, kalanı havuzdan.` : 'Tekrar günü gelen yok, havuzdan karışık seçilecek.';
     eylem = dugme('Çözmeye başla', () => basla('gunluk'), { cins: 'ana buyuk', ikon: 'ileri', id: 'basla' });
     daire = Array(adet).fill(0);
   } else {
@@ -84,12 +98,19 @@ export async function bugunEkrani(kok) {
   const h1 = hafta(v.denemeler, v.gun);
   const yedekGun = ayarlar.sonYedek ? gunFark(gunStr(new Date(ayarlar.sonYedek)), v.gun) : null;
 
+  // Kaç gün gelmediği ve ne biriktiği. Bugün çözmeye başlayınca kalkar.
+  const geri = kacan > 0 && !mola && h('p', { class: 'geri-kaldin', id: 'geri-kaldin' }, h('strong', {}, GERI_M.kacan(kacan)), ' ',
+    [gelen > 0 && GERI_M.biriken(gelen), `${GERI_M.solma[solgun]} ${GERI_M.canlan}`].filter(Boolean).join(' '));
+  const gelisme = !geri && gunlukSecim(gelismeler(v.denemeler, soruKonulari(v), v.gun), v.gun);
+
   // replaceChildren "false" değerini yazı olarak basar; koşullu bölümler süzülür.
   kok.replaceChildren(...[ust, ...nasilSeridi(),
     h('section', { class: 'kahraman' },
-      h('h1', {}, baslik), h('p', {}, alt),
+      geri, h('h1', {}, baslik), h('p', {}, alt), mola && h('p', {}, GERI_M.mola),
       daire.length > 0 && h('div', { class: 'optik', 'aria-hidden': 'true' }, daire.map((n) => yuvarlak(n))),
       eylem),
+    gelisme && h('p', { class: 'gelisme', id: 'gelisme' }, GELISIM_M[gelisme.tur](gelisme)),
+    ormanKarti(v),
     v.canli.length >= 10 && (yedekGun === null || yedekGun >= 14) && h('a', { class: 'uyari', href: '#/ayarlar' },
       yedekGun === null ? `${v.canli.length} sorun var, henüz yedeğin yok. Yedek al` : `Son yedek ${yedekGun} gün önce. Yedek al`),
     h('section', {}, h('div', { class: 'baslik-satir' }, h('h2', {}, 'Ders seç'), suz), izgara),

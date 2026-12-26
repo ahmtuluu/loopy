@@ -5,10 +5,12 @@ import { crc32 } from './crc.js';
 import { gunGecerli } from './tarih.js';
 import { NEDENLER } from './istatistik.js';
 import { SONUCLAR, yukselt } from './tekrar.js';
+import { sureKaydi } from './gelisim.js';
 
 const IMZA = 'SORUHAVUZU1\n';
 // 1: ilk sürüm (0.1). 2: yoklama günü ve kayıtlı yapay zekâ anlatımları.
-export const YEDEK_SURUMU = 2;
+// 3: çözüm süresi, öğrenme işareti, yapay zekâ soruları, mola günleri, elle yazılan sınav günü (0.4).
+export const YEDEK_SURUMU = 3;
 const TURLER = ['image/jpeg', 'image/png', 'image/webp'];
 const SIKLAR = ['A', 'B', 'C', 'D', 'E'];
 export class YedekHatasi extends Error {}
@@ -40,6 +42,13 @@ const sayi = (v) => typeof v === 'number' && Number.isFinite(v);
 const yol = (v) => typeof v === 'string' && /^[a-z0-9/-]{1,120}$/.test(v);
 const saglamsa = (kosul, ne) => { if (!kosul) throw new YedekHatasi(`Yedek bozuk: ${ne}.`); };
 
+/** Yapay zekâ sorusunun metni. Resmi zaten fotoğraf olarak yedekte. */
+function yzTemizle(s) {
+  if (s.yz !== true) return {};
+  const m = s.metin, tam = typeof m?.soru === 'string' && Array.isArray(m.siklar) && m.siklar.length === 5;
+  return { yz: true, ...(tam && { metin: { soru: metin(m.soru, 2500), siklar: m.siklar.map((x) => metin(x, 400)) } }) };
+}
+
 function soruTemizle(s) {
   saglamsa(s && kimlik(s.id) && yol(s.ders) && yol(s.konu) && kimlik(s.foto), 'soru kaydı');
   saglamsa(sayi(s.olusturma) && sayi(s.guncelleme) && gunGecerli(s.eklenmeGunu), 'soru tarihi');
@@ -54,6 +63,7 @@ function soruTemizle(s) {
     basamak: s.basamak, sonrakiGun: s.basamak === 3 ? null : s.sonrakiGun, eklenmeGunu: s.eklenmeGunu,
     olusturma: s.olusturma, guncelleme: s.guncelleme, silindi: sayi(s.silindi) ? s.silindi : null,
     yoklamaGunu: gunGecerli(s.yoklamaGunu) ? s.yoklamaGunu : null,
+    ...yzTemizle(s),
   });
 }
 
@@ -62,6 +72,8 @@ function denemeTemizle(d) {
   return {
     id: d.id, soruId: d.soruId, zaman: d.zaman, gun: d.gun, sonuc: d.sonuc,
     secilen: SIKLAR.includes(d.secilen) ? d.secilen : null, ipucu: d.ipucu === true, yoklama: d.yoklama === true,
+    // Eski kayıtlarda bu alanlar yok; yokluğu "bilinmiyor" demek, uydurulmaz.
+    ...(typeof d.ogrendi === 'boolean' && { ogrendi: d.ogrendi }), ...(sureKaydi(d.sure) !== null && { sure: sureKaydi(d.sure) }),
   };
 }
 
@@ -113,6 +125,8 @@ export async function yedekCoz(dosya) {
   const ayarlar = {};
   if (['say', 'ea', 'soz', 'dil'].includes(a.alan)) ayarlar.alan = a.alan;
   if (Number.isInteger(a.gunluk) && a.gunluk >= 1 && a.gunluk <= 50) ayarlar.gunluk = a.gunluk;
+  if (Array.isArray(a.molalar)) ayarlar.molalar = [...new Set(a.molalar.filter(gunGecerli))].slice(-400);
+  if (gunGecerli(a.sinavGunu)) ayarlar.sinavGunu = a.sinavGunu;
   return { zaman: sayi(b.zaman) ? b.zaman : null, sorular, denemeler: b.denemeler.map(denemeTemizle), fotolar, ayarlar, anlatimlar: (Array.isArray(b.anlatimlar) ? b.anlatimlar : []).flatMap(anlatimTemizle) };
 }
 

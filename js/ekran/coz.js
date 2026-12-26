@@ -4,10 +4,17 @@ import { defterAl, defterSaklayici } from './defterler.js';
 import { ipucuKutusu, cozumPenceresi, anlatimVar } from './yardim.js';
 import { rozet } from './dersler.js';
 import * as depo from '../veri/depo.js';
+import { benzerPenceresi } from './benzer.js';
+import { bitkiResmi, agacResmi } from './orman-cizim.js';
 import { ayarlar, ayarla, veri, bugun, sinavGunu } from '../durum.js';
-import { setOku, setAdi, setBaslat } from '../setler.js';
+import { setOku, setAdi, setBaslat, gelenSayisi } from '../setler.js';
 import { cevapla, zamaniGeldi, yoklamaGeldi, OGRENILDI, YOKLAMA_ARALIGI } from '../mantik/tekrar.js';
-import { gunFark, gunYaz } from '../mantik/tarih.js';
+import { gunEkle, gunFark, gunYaz } from '../mantik/tarih.js';
+import { setBuyumesi, sonrakiZaman } from '../mantik/orman.js';
+import { sayacBagla } from '../mantik/sayac.js';
+import { sureKaydi } from '../mantik/gelisim.js';
+import { saglayiciVar } from '../servis/cozum-saglayici.js';
+import { BENZER_M, GELISIM_M, GERI_M, ORMAN_M } from '../metinler.js';
 import { ders as dersBul, konu as konuBul } from '../mantik/mufredat.js';
 
 const SIKLAR = ['A', 'B', 'C', 'D', 'E'];
@@ -21,13 +28,26 @@ function neZaman(soru, gun, onceki) {
   return `Bu soru ${f === 1 ? 'yarın' : `${f} gün sonra, ${gunYaz(soru.sonrakiGun)} günü`} yeniden gelecek.`;
 }
 
+/** Set sonundaki büyüme: yalnız bir aşama atlanınca başlık gibi, değilse tek satır. */
+function buyumeBolumu({ once, sonra, kazanilan }) {
+  if (!kazanilan) return h('p', { class: 'ipucu', id: 'buyume' }, ORMAN_M.buyumedi);
+  const agac = sonra.agac > once.agac, asama = !agac && sonra.asama.id !== once.asama.id;
+  return h('a', { class: `buyume ${agac || asama ? 'oldu' : ''}`, href: '#/orman', id: 'buyume' },
+    agac ? agacResmi(sonra.agac - 1) : bitkiResmi(sonra),
+    h('span', {}, h('strong', {}, agac ? ORMAN_M.buyudu.agac(sonra.agac) : asama ? ORMAN_M.buyudu[sonra.asama.id] : ORMAN_M.buyuyor(sonra)),
+      h('small', {}, agac && sonra.unvan !== once.unvan && sonra.unvan.id !== 'ilk' ? `${ORMAN_M.unvanOldu(sonra.unvan.ad)} ` : '', ORMAN_M.kalan(sonra))));
+}
+
 export async function cozEkrani(kok, [tur = 'gunluk']) {
   const v = await veri();
   const set = await setOku(tur, v);
   if (!set) { location.replace('#/bugun'); return null; }
   const sorular = new Map(v.canli.map((s) => [s.id, s]));
-  let tahta = null, saklayici = null, ipucu = null, onceki = null, kapandi = false;
-  const birak = () => { ipucu?.birak?.(); saklayici?.kapat(); tahta?.kapat(); tahta = saklayici = ipucu = null; };
+  let tahta = null, saklayici = null, ipucu = null, onceki = null, kapandi = false, sayac = null, sonZaman = sonrakiZaman(v.denemeler, 0);
+  /** Süre bilinmiyorsa null yazılır: sonradan uydurma bir hız çıkmasın. */
+  const sureSakla = (id) => (ms) => { (set.sureler ??= {})[id] = ms; depo.setSureYaz(setAdi(tur), id, ms).catch(() => {}); };
+  const sayacBirak = () => { if (sayac) { const { id, s } = sayac; sayac = null; const ms = s.bitir(); if (!set.sonuclar[id]) sureSakla(id)(ms); } };
+  const birak = () => { sayacBirak(); ipucu?.birak?.(); saklayici?.kapat(); tahta?.kapat(); tahta = saklayici = ipucu = null; };
   // Sonuç ekranındayken kapatıldıysa o sorunun karalaması artık gerekmez.
   await depo.defterSil(set.idler.filter((id) => set.sonuclar[id]));
 
@@ -35,18 +55,26 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
   const ilerleme = (simdiki) => h('div', { class: 'set-ilerleme', role: 'img', 'aria-label': `${set.idler.length} sorudan ${set.idler.filter((i) => set.sonuclar[i]).length} tanesi çözüldü` },
     set.idler.map((id) => yuvarlak(set.sonuclar[id] ? 3 : 0, id === simdiki ? 'simdi' : '')));
 
-  function bitti() {
+  async function bitti() {
     birak();
+    const son = await veri();
+    if (kapandi) return;
+    const setin = new Set(set.idler);
+    const sureler = son.denemeler.filter((d) => d.gun >= set.gun && setin.has(d.soruId) && d.sure).map((d) => d.sure);
+    const yarin = gunEkle(son.gun, 1), yarinGelen = son.canli.filter((s) => s.sonrakiGun === yarin).length, kalan = gelenSayisi(son);
     const say = (x) => Object.values(set.sonuclar).filter((s) => s === x).length;
     const dogru = say('dogru'), emin = say('emin-degil'), yanlis = say('yanlis');
     kok.className = 'ekran';
     document.body.classList.remove('odak');
     kok.replaceChildren(h('div', { class: 'set-sonu' },
       ilerleme(),
-      h('h1', {}, 'Set bitti'),
+      h('h1', {}, set.toparlama ? GERI_M.toparlaBitti : 'Set bitti'),
       h('p', { class: 'buyuk-yazi' }, `${set.idler.length} sorunun ${dogru + emin} tanesini çözdün.`),
       emin > 0 && h('p', {}, `${emin} tanesinden emin değildin ya da ipucu aldın, onlar aynı basamakta kaldı.`),
       yanlis > 0 && h('p', {}, `Çözemediğin ${yanlis} soru birkaç gün sonra geri gelecek.`),
+      buyumeBolumu(setBuyumesi(son.denemeler, set.gun, set.idler)),
+      sureler.length >= 3 && h('p', { id: 'set-sure' }, GELISIM_M.setSure(sureler.reduce((a, b) => a + b, 0) / sureler.length)),
+      set.toparlama && kalan > 0 ? h('p', {}, GERI_M.toparlaKalan(kalan)) : yarinGelen > 0 && h('p', {}, GELISIM_M.yarin(yarinGelen)),
       h('div', { class: 'satir' },
         dugme('Bugün ekranına dön', () => { location.hash = '#/bugun'; }, { cins: 'ana' }),
         dugme('Biraz daha çöz', async () => {
@@ -60,7 +88,7 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
     birak();
     if (onceki && set.sonuclar[onceki]) await depo.defterSil([onceki]);
     onceki = id;
-    if (!id) { bitti(); return; }
+    if (!id) { await bitti(); return; }
     const soru = sorular.get(id);
     const [foto, cozum, defter, anlatilir] = await Promise.all([depo.foto(soru.foto), soru.cozumFoto ? depo.foto(soru.cozumFoto) : null, defterAl(id), anlatimVar(id)]);
     if (kapandi) return;
@@ -91,6 +119,12 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
       h('header', { class: 'coz-ust' }, ikonDugme('Çözmeyi bırak', 'kapat', () => { location.hash = '#/bugun'; }), rozet(soru.ders), h('span', { class: 'coz-ders' }, d.tamAd, yoklamaGeldi(soru, v.gun) && h('small', {}, ' yoklama')), ilerleme(id)),
       tahta.sahne, h('div', { class: 'coz-yan' }, tahta.araclar, kutu, panel));
 
+    const once = set.sureler?.[id];
+    sayac = { id, s: sayacBagla(once, sureSakla(id)) };
+    // Açılış işareti: uygulama ölürse geçen süre bilinmediği anlaşılsın.
+    if (once === undefined) sureSakla(id)(0);
+    const buSayac = sayac.s;
+
     let mesgul = false;
     const bas = (is) => async (o) => {
       if (mesgul || tahta.avucMu(o)) return;
@@ -100,13 +134,16 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
     };
     const cozumDugmesi = () => cozum && dugme('Çözümü göster', () => kademeliGoster(cozum.blob, 'Çözüm'), { cins: 'cozum-goster' });
     const anlatDugmesi = () => anlatilir && dugme('Adım adım anlat', () => cozumPenceresi(soru, foto), { ikon: 'ipucu', id: 'anlat' });
+    const benzerDugmesi = () => saglayiciVar() && dugme(BENZER_M.dugme, () => benzerPenceresi(soru, foto), { ikon: 'dondur', id: 'benzer' });
 
     const isle = async (ham, secilen, eski = null) => {
       const gun = bugun(), ipuclu = ipucuSayisi() > 0;
       // İpucuyla gelen doğru, basamak ilerletmez.
       const sonuc = ham === 'dogru' && ipuclu ? 'emin-degil' : ham;
       const yeni = { ...cevapla(soru, sonuc, gun, sinavGunu), guncelleme: Date.now() };
-      const deneme = { id: eski?.id ?? depo.kimlikUret(), soruId: id, zaman: Date.now(), gun, sonuc, secilen, ipucu: ipuclu, yoklama: yoklamaGeldi(soru, gun) };
+      const sure = sureKaydi(buSayac.bitir());
+      const deneme = { id: eski?.id ?? depo.kimlikUret(), soruId: id, zaman: eski?.zaman ?? (sonZaman = Math.max(Date.now(), sonZaman + 1)), gun, sonuc, secilen, ipucu: ipuclu, yoklama: yoklamaGeldi(soru, gun),
+        ogrendi: soru.basamak < OGRENILDI && yeni.basamak >= OGRENILDI, ...(sure !== null && { sure }) };
       const sonuclar = { ...set.sonuclar, [id]: sonuc };
       await depo.cevapYaz({ soru: yeni, deneme, setAdi: setAdi(tur), set: { ...set, sonuclar } });
       set.sonuclar = sonuclar;
@@ -146,7 +183,7 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
           h('p', {}, konuBul(soru.konu).ad))),
         h('div', { class: 'basamaklar', role: 'img', 'aria-label': `3 basamaktan ${yeni.basamak} tanesi tamam` }, [1, 2, 3].map((n) => yuvarlak(yeni.basamak >= n ? 3 : 0))),
         h('p', { class: 'ipucu' }, neZaman(yeni, deneme.gun, soru), deneme.ipucu && iyi && yeni.basamak < OGRENILDI ? ' İpucu aldığın için basamak atlamadı.' : erken && ' Erken çözdüğün için basamak atlamadı.'),
-        (cozum || anlatilir) && h('div', { class: 'cozum-yollari' }, cozumDugmesi(), anlatDugmesi()),
+        (cozum || anlatilir) && h('div', { class: 'cozum-yollari' }, cozumDugmesi(), anlatDugmesi(), benzerDugmesi()),
         sira,
         h('div', { class: 'satir' },
           deneme.sonuc === 'dogru' && dugme('Emin değildim', bas(() => isle('emin-degil', deneme.secilen, deneme)), { cins: 'sade' }),

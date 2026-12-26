@@ -2,7 +2,7 @@
 // aistudio.google.com/docs/models/gemini-helium, /structured-output, /image-understanding, /api-errors
 // Belge örneklerindeki Api-Revision başlığı bilerek yok: tarayıcı ön isteği onunla 403 alıyor.
 // Yayımlanan uygulamada anahtar cihazda tutulmaz; araya kendi sunucun girer.
-import { YzHatasi, ANLATIM_ISTEGI, ANLATIM_SEMASI, KONU_SEMASI, konuIstegi, anlatimDogrula, konuDogrula } from '../mantik/yapay-zeka.js';
+import { YzHatasi, ANLATIM_ISTEGI, ANLATIM_SEMASI, KONU_SEMASI, BENZER_SEMASI, konuIstegi, benzerIstegi, metinAnlatimIstegi, anlatimDogrula, konuDogrula, benzerDogrula } from '../mantik/yapay-zeka.js';
 
 export const VARSAYILAN_MODEL = 'gemini-helium';
 const ADRES = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -105,6 +105,23 @@ export function geminiSaglayici(ayar, { getir = (...a) => fetch(...a), sure = SU
     },
     async konuOner({ gorsel, konular, isaret }) {
       return konuDogrula(await iste({ metin: konuIstegi(konular), gorsel, sema: KONU_SEMASI, dusunme: 'low', isaret }), konular);
+    },
+    /**
+     * Yeni soru yazdırır, sonra ayrı bir istekte çözdürür. Çözücüye yazarın cevabı söylenmez.
+     * İki cevap tutmazsa bir kez daha denenir: en kötü durumda 4 istek (kota ve internet hatasında hemen durur).
+     */
+    async benzer({ gorsel, konu, isaret }) {
+      for (let tur = 1; ; tur++) {
+        try {
+          const s = benzerDogrula(await iste({ metin: benzerIstegi(konu), gorsel, sema: BENZER_SEMASI, dusunme: 'high', isaret }));
+          const anlatim = anlatimDogrula(await iste({ metin: metinAnlatimIstegi(s), sema: ANLATIM_SEMASI, dusunme: 'high', isaret }));
+          if (anlatim.sik !== s.dogru) throw new YzHatasi('tutmadi');
+          return { ...s, anlatim };
+        } catch (e) {
+          if (!['tutmadi', 'bozuk', 'yarim', 'okunmuyor'].includes(e.tur)) throw e;
+          if (tur === 2) throw new YzHatasi('tutmadi');
+        }
+      }
     },
     async dene({ isaret } = {}) { await iste({ metin: 'Yalnız "tamam" yaz.', dusunme: 'minimal', isaret }); },
   };

@@ -2,6 +2,7 @@ import { h, secenekler, yuvarlak, adresHavuzu, tembelResimler, dugme, bildir } f
 import * as depo from '../veri/depo.js';
 import { veri } from '../durum.js';
 import { DERSLER, ders as dersBul, konu as konuBul } from '../mantik/mufredat.js';
+import { KONU_M } from '../metinler.js';
 import { NEDENLER } from '../mantik/istatistik.js';
 import { rozet, oturumSuz, oturumda } from './dersler.js';
 import { OGRENILDI, zamaniGeldi } from '../mantik/tekrar.js';
@@ -58,7 +59,7 @@ export async function havuzEkrani(kok) {
       const konular = Map.groupBy ? Map.groupBy(ds, (s) => s.konu) : ds.reduce((m, s) => m.set(s.konu, [...(m.get(s.konu) ?? []), s]), new Map());
       bolumler.push(h('section', { class: 'ders-bolum' }, h('h2', { class: 'rozetli' }, rozet(d.id), d.tamAd, h('small', {}, `${ds.length} soru`)),
         [...konular].sort((a, b) => konuBul(a[0]).ad.localeCompare(konuBul(b[0]).ad, 'tr')).map(([k, ks]) =>
-          h('div', {}, h('h3', {}, konuBul(k).ad, h('small', {}, ` ${ks.length}`)), h('ul', { class: 'kartlar' }, ks.map(kart))))));
+          h('div', {}, h('h3', {}, konuBul(k).ad, h('small', {}, ` ${ks.length}${konuBul(k).eski ? `, ${KONU_M.eski}` : ''}`)), h('ul', { class: 'kartlar' }, ks.map(kart))))));
     }
     liste.replaceChildren(...(bolumler.length ? bolumler : [h('p', { class: 'bos-durum' }, 'Bu süzgece uyan soru yok.')]));
   }

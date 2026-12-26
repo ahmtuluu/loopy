@@ -7,6 +7,8 @@ import * as depo from '../veri/depo.js';
 import { ayarlar, ayarla, veri, bugun, sinavGunu } from '../durum.js';
 import { denemeOku, denemeHavuzu, denemeBaslat } from '../setler.js';
 import { DENEME_ADET, DENEME_SURE, kalanMs, sureYaz, degerlendir, denemeKaydi, dagilim } from '../mantik/deneme.js';
+import { sonrakiZaman } from '../mantik/orman.js';
+import { HAREKETSIZ } from '../mantik/gelisim.js';
 import { DERSLER, ders as dersBul, konu as konuBul } from '../mantik/mufredat.js';
 
 const SIKLAR = ['A', 'B', 'C', 'D', 'E'];
@@ -72,10 +74,19 @@ async function surenDeneme(kok, d, v) {
     sureYeri.classList.toggle('az', k !== null && k < 60000);
     sureYeri.setAttribute('aria-label', k === null ? 'Geçen süre' : 'Kalan süre');
   };
+  let hareket = performance.now();
+  const dokundu = () => { hareket = performance.now(); };
+  addEventListener('pointerdown', dokundu, true);
+  // Soru başına süre: 5 dakika dokunulmayan sorunun süresi güvenilmez (null).
+  const gecti = (ms) => {
+    d.gecenMs += ms;
+    const id = d.idler[d.simdi];
+    if (d.sureler && d.sureler[id] !== null) d.sureler[id] = performance.now() - hareket > HAREKETSIZ ? null : (d.sureler[id] ?? 0) + ms;
+  };
   // Süre yalnız ekran açıkken işler ve sık sık yazılır: uygulama ölse de en çok birkaç saniye kaybolur.
   const isle = () => {
     const simdi = performance.now();
-    if (!document.hidden) d.gecenMs += simdi - son;
+    if (!document.hidden) gecti(simdi - son);
     son = simdi;
   };
   const tik = setInterval(() => {
@@ -84,11 +95,11 @@ async function surenDeneme(kok, d, v) {
     if (d.gecenMs - sonKayit > 3000) { sonKayit = d.gecenMs; kaydet().catch(() => {}); }
   }, 500);
   const gorunum = () => {
-    if (document.hidden) { d.gecenMs += performance.now() - son; kaydet().catch(() => {}); }
-    son = performance.now();
+    if (document.hidden) { gecti(performance.now() - son); kaydet().catch(() => {}); }
+    son = hareket = performance.now();
   };
   document.addEventListener('visibilitychange', gorunum);
-  const birak = () => { clearInterval(tik); document.removeEventListener('visibilitychange', gorunum); saklayici?.kapat(); tahta?.kapat(); saklayici = tahta = null; };
+  const birak = () => { clearInterval(tik); removeEventListener('pointerdown', dokundu, true); document.removeEventListener('visibilitychange', gorunum); saklayici?.kapat(); tahta?.kapat(); saklayici = tahta = null; };
 
   async function bitir(sureBitti = false) {
     if (bitiyor) return;
@@ -102,7 +113,7 @@ async function surenDeneme(kok, d, v) {
     try {
       const sonuclar = degerlendir(d, sorular);
       const bitmis = { ...d, bitti: true, sonuclar, sureBitti };
-      const kayit = denemeKaydi(sonuclar, sorular, { gun: bugun(), zaman: Date.now(), sinavGunu, kimlikUret: depo.kimlikUret });
+      const kayit = denemeKaydi(sonuclar, sorular, { gun: bugun(), zaman: sonrakiZaman(v.denemeler, Date.now()), sinavGunu, kimlikUret: depo.kimlikUret, sureler: d.sureler });
       birak();
       await depo.denemeBitir(kayit, bitmis);
       document.querySelectorAll('dialog[open]').forEach((x) => x.close());
@@ -126,6 +137,7 @@ async function surenDeneme(kok, d, v) {
   async function goster(i) {
     const benim = ++sira;
     saklayici?.kapat(); tahta?.kapat(); tahta = saklayici = null;
+    isle();
     d.simdi = i;
     const id = d.idler[i], soru = sorular.get(id);
     if (!d.gorulen.includes(id)) d.gorulen.push(id);

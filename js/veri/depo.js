@@ -92,6 +92,19 @@ export const cevapYaz = ({ soru: s, deneme, denemeSil, setAdi, set }) =>
     ad.put(set, setAdi);
   });
 
+/** Sorunun başında geçen süre. Bu arada başka set kurulduysa ya da soru cevaplandıysa dokunmaz. */
+export const setSureYaz = (setAdi, soruId, ms) => islem(['ayarlar'], 'readwrite', (d) => {
+  d.get(setAdi).onsuccess = (e) => {
+    const set = e.target.result;
+    if (set?.idler.includes(soruId) && !set.sonuclar[soruId]) d.put({ ...set, sureler: { ...set.sureler, [soruId]: ms } }, setAdi);
+  };
+});
+
+/** Yapay zekânın yazdığı soru: resmi, metni ve çözümü birlikte girer. */
+export const yzSoruYaz = ({ soru: s, foto: f, anlatim: a }) => islem(['sorular', 'fotolar', 'anlatimlar'], 'readwrite', (sd, fd, an) => {
+  sd.put(s); fd.put(f); an.put(a);
+});
+
 /** Bitince bütün cevaplar tek seferde yazılır; yarıda kalırsa hiçbiri yazılmaz. */
 export const denemeBitir = (kayit, deneme) => islem(['sorular', 'denemeler', 'defterler', 'ayarlar'], 'readwrite', (sd, dd, df, ad) => {
   kayit.sorular.forEach((x) => sd.put(x));

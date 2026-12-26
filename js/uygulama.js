@@ -1,6 +1,6 @@
 import { h, simge, logo, bildir } from './ekran/ortak.js';
 import * as depo from './veri/depo.js';
-import { ayarlar, ayarlariOku, temaUygula, bugun } from './durum.js';
+import { ayarlar, ayarlariOku, temaUygula, bugun, veri } from './durum.js';
 import { guncellemeIzle } from './servis/kurulum.js';
 import { KIMLIK } from './kimlik.js';
 import { baslangicEkrani } from './ekran/baslangic.js';
@@ -15,10 +15,12 @@ import { dersEkrani } from './ekran/dersler.js';
 import { denemeEkrani } from './ekran/deneme.js';
 import { kurulumEkrani } from './ekran/kurulum.js';
 import { nasilEkrani } from './ekran/nasil.js';
+import { ormanEkrani } from './ekran/orman.js';
+import { bildirimAcik, planYaz } from './servis/hatirlatici.js';
 import { yzKur } from './servis/yz-kur.js';
 
-const EKRANLAR = { bugun: bugunEkrani, ekle: ekleEkrani, coz: cozEkrani, havuz: havuzEkrani, soru: soruEkrani, profil: profilEkrani, ayarlar: ayarlarEkrani, ders: dersEkrani, deneme: denemeEkrani, nasil: nasilEkrani };
-const UST_MENU = { soru: 'havuz', ders: 'bugun', deneme: 'bugun', nasil: 'bugun' };
+const EKRANLAR = { bugun: bugunEkrani, ekle: ekleEkrani, coz: cozEkrani, havuz: havuzEkrani, soru: soruEkrani, profil: profilEkrani, ayarlar: ayarlarEkrani, ders: dersEkrani, deneme: denemeEkrani, nasil: nasilEkrani, orman: ormanEkrani };
+const UST_MENU = { soru: 'havuz', ders: 'bugun', deneme: 'bugun', nasil: 'bugun', orman: 'bugun' };
 const MENU = [['bugun', 'Bugün'], ['havuz', 'Havuz'], ['ekle', 'Ekle'], ['profil', 'Profil'], ['ayarlar', 'Ayarlar']];
 const SILME_SURESI = 30 * 86400000;
 
@@ -102,9 +104,13 @@ try {
 }
 addEventListener('hashchange', git);
 addEventListener('kurulum-kodu', (o) => { kurKodu = o.detail; git(); });
+// Bildirim açıksa sayıları uygulamadan çıkarken tazele.
+const planTazele = () => { if (bildirimAcik()) veri().then(planYaz).catch((e) => console.warn('Bildirim planı yazılamadı:', e.message)); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) planTazele(); });
 // Uygulama gece açık kaldıysa Bugün ekranı yeni güne geçsin.
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && cizilenGun && cizilenGun !== bugun() && /^(#\/bugun)?$/.test(location.hash)) git();
 });
 await git();
+planTazele();
 guncellemeIzle((gec) => bildir('Yeni sürüm hazır.', { eylemAdi: 'Şimdi geç', eylem: gec, kalici: true })).catch((e) => console.warn('Çevrimdışı kurulum olmadı:', e.message));

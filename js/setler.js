@@ -3,7 +3,8 @@ import * as depo from './veri/depo.js';
 import { ayarlar, veri } from './durum.js';
 import { setOlustur, adaylar, yoklananlar } from './mantik/secim.js';
 import { zayiflikFonk } from './mantik/istatistik.js';
-import { GUNLUK_YOKLAMA } from './mantik/tekrar.js';
+import { GUNLUK_YOKLAMA, zamaniGeldi } from './mantik/tekrar.js';
+import { toparlama } from './mantik/orman.js';
 import { denemeKur, denemeAyikla } from './mantik/deneme.js';
 
 export const setAdi = (tur) => (tur === 'gunluk' ? 'set-gunluk' : 'set-serbest');
@@ -21,16 +22,21 @@ export async function setOku(tur, v) {
 const yoklamaHakki = (v) => GUNLUK_YOKLAMA - v.denemeler.filter((d) => d.gun === v.gun && d.yoklama).length;
 const bugunYoklanan = (v) => yoklananlar(v.sorular, { bugun: v.gun, adet: yoklamaHakki(v), cozulenler: v.cozulenler });
 
-export const gunlukAdet = (v) => Math.min(ayarlar.gunluk, adaylar(v.sorular, { cozulenler: v.cozulenler }).length + bugunYoklanan(v).length);
+/** Uzun aradan sonra küçük set: { adet, gun } ya da null. */
+export const toparlamaPlani = (v) => toparlama({ kacan: v.solma.kacan, gelen: gelenSayisi(v), gunluk: ayarlar.gunluk });
+export const gelenSayisi = (v) => v.canli.filter((s) => zamaniGeldi(s, v.gun) && !v.cozulenler.has(s.id)).length;
+
+export const gunlukAdet = (v) => Math.min(toparlamaPlani(v)?.adet ?? ayarlar.gunluk, adaylar(v.sorular, { cozulenler: v.cozulenler }).length + bugunYoklanan(v).length);
 
 export async function setBaslat(tur, { ders = null, konu = null } = {}) {
   const v = await veri();
+  const plan = tur === 'gunluk' ? toparlamaPlani(v) : null;
   const sorular = setOlustur(v.sorular, {
-    bugun: v.gun, adet: ayarlar.gunluk, rng: Math.random, zayiflik: zayiflikFonk(v.ozet),
+    bugun: v.gun, adet: plan?.adet ?? ayarlar.gunluk, rng: Math.random, zayiflik: zayiflikFonk(v.ozet),
     cozulenler: v.cozulenler, ders, konu, tekrarSerbest: tur !== 'gunluk', yoklama: tur === 'gunluk' ? yoklamaHakki(v) : 0,
   });
   if (!sorular.length) return false;
-  await depo.ayarYaz(setAdi(tur), { gun: v.gun, ders, konu, idler: sorular.map((s) => s.id), sonuclar: {} });
+  await depo.ayarYaz(setAdi(tur), { gun: v.gun, ders, konu, idler: sorular.map((s) => s.id), sonuclar: {}, sureler: {}, ...(plan && { toparlama: true }) });
   return true;
 }
 

@@ -1,11 +1,12 @@
 // Mini deneme: süreli karışık çözüm. Cevaplar en sonda değerlendirilir.
-import { cevapla } from './tekrar.js';
+import { cevapla, OGRENILDI } from './tekrar.js';
+import { sureKaydi } from './gelisim.js';
 
 export const DENEME_ADET = [10, 20, 30, 40];
 export const DENEME_SURE = [20, 30, 45, 60, 0]; // dakika, 0 süresiz
 
 export function denemeKur(idler, sureDk, gun) {
-  return { gun, idler, sureMs: sureDk * 60000, gecenMs: 0, simdi: 0, cevaplar: {}, gorulen: [], bitti: false };
+  return { gun, idler, sureMs: sureDk * 60000, gecenMs: 0, simdi: 0, cevaplar: {}, gorulen: [], sureler: {}, bitti: false };
 }
 
 /** Silinen sorular düşer, sıra bozulmaz. Soru kalmadıysa null. */
@@ -36,12 +37,17 @@ export function degerlendir(d, sorular) {
  * Tekrara etkisi günlük setle aynı: doğru ilerler, yanlış başa döner. Açıp boş bırakmak
  * "Çözemedim" demektir. Hiç açılmayan soruya dokunulmaz.
  */
-export function denemeKaydi(sonuclar, sorular, { gun, zaman, sinavGunu, kimlikUret }) {
+export function denemeKaydi(sonuclar, sorular, { gun, zaman, sinavGunu, kimlikUret, sureler = null }) {
   const islenen = sonuclar.filter((s) => s.sonuc !== 'gorulmedi');
   const kural = (s) => (s.sonuc === 'dogru' ? 'dogru' : 'yanlis');
+  const yeni = islenen.map((s) => ({ ...cevapla(sorular.get(s.id), kural(s), gun, sinavGunu), guncelleme: zaman }));
   return {
-    sorular: islenen.map((s) => ({ ...cevapla(sorular.get(s.id), kural(s), gun, sinavGunu), guncelleme: zaman })),
-    denemeler: islenen.map((s, i) => ({ id: kimlikUret(), soruId: s.id, zaman: zaman + i, gun, sonuc: kural(s), secilen: s.secilen, ipucu: false, yoklama: false })),
+    sorular: yeni,
+    denemeler: islenen.map((s, i) => {
+      const sure = sureKaydi(sureler?.[s.id]);
+      return { id: kimlikUret(), soruId: s.id, zaman: zaman + i, gun, sonuc: kural(s), secilen: s.secilen, ipucu: false, yoklama: false,
+        ogrendi: sorular.get(s.id).basamak < OGRENILDI && yeni[i].basamak >= OGRENILDI, ...(sure !== null && { sure }) };
+    }),
   };
 }
 
