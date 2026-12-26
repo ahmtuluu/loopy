@@ -1,4 +1,4 @@
-// 0.4 ile gelen bütün kullanıcı metinleri. Yalnız burayı değiştir, ekranlarda metin arama.
+// 0.4 ve sonrasında gelen bütün kullanıcı metinleri. Yalnız burayı değiştir, ekranlarda metin arama.
 // Dil: kısa, "sen", emoji ve uzun tire yok. Sayıdan sonra ek yazma ("34'ü"), "34 tanesi" de.
 const dk = (ms) => {
   const s = Math.round(ms / 1000);
@@ -54,6 +54,12 @@ export const ORMAN_M = {
   kalan: (o) => `Sıradaki: ${o.sonraki.ad.toLocaleLowerCase('tr')}. Yaklaşık ${Math.max(1, Math.ceil(o.asamaya / 4))} doğru daha.`,
   unvan: (o) => (o.agac === 0 ? 'İlk ağacın yolda.' : o.sonrakiUnvan ? `${o.sonrakiUnvan.ad} için ${o.sonrakiUnvan.agac} ağaç gerekiyor.` : 'Ormanı kurdun.'),
   yollar: 'Yol',
+  saksi: 'Saksıdaki büyüyünce ağaç olup ormana geçer. Kesik çizgili yerler boş, yeni ağaçların oraya gelecek.',
+  dokun: 'Bir ağaca dokunursan hangi gün büyüdüğünü görürsün.',
+  tur: { mese: 'Meşe', cam: 'Çam', hus: 'Huş', selvi: 'Selvi', akasya: 'Akasya', elma: 'Elma' },
+  agac: (n, tur) => `${n}. ağaç: ${tur.toLocaleLowerCase('tr')}`,
+  agacGun: (gun) => `${gun} günü büyüdü`,
+  oncekiAgac: 'Önceki ağaç', sonrakiAgac: 'Sonraki ağaç',
   resim: (o, solgun) => `Ormanın: ${agacSayisi(o.agac)}, sırada ${o.asama.ad.toLocaleLowerCase('tr')}${solgun ? ', solgun' : ''}`,
   solgun: (n) => `${GERI_M.solma[n]} Ağaçların duruyor, hiçbiri eksilmedi. Çözdüğün her gün biraz daha canlanır.`,
   canli: 'Ormanın canlı.',
@@ -105,9 +111,40 @@ export const BENZER_M = {
   ekle: 'Havuza ekle', eklendi: (gun) => `Havuza eklendi. ${gun} günü yeniden gelecek.`,
   yenisi: 'Bir tane daha', kapat: 'Kapat', yeniden: 'Tekrar dene',
 };
+/** Google'a gönderme onayı. Metin değişirse ekran/yardim.js içindeki ONAY artırılır, onay yeniden istenir. */
+export const ONAY_M = {
+  baslik: 'Soru Google\'a gidecek',
+  metin: 'Bu sorunun fotoğrafı Gemini\'ye gönderilir. "Çözümüme bak" ya da "Yazdığıma bak" dersen ekrana yazdıkların da gider. Ücretsiz kullanımda Google bu içeriği ürünlerini geliştirmek için kullanabilir ve insanlar inceleyebilir. Fotoğrafta ve yazında adın, numaran ya da yüzün olmasın.',
+  tamam: 'Anladım, gönder',
+  hakkinda: 'Fotoğraflar ve yazdıkların bu cihazda durur. Yapay zekâ düğmesine basarsan o sorunun fotoğrafı, çözümüne baktırırsan yazdıkların da Google\'a gider. İzleme yoktur.',
+};
+
+/** "Çözümüme bak" ve çözerken "Yazdığıma bak". */
+export const INCELE_M = {
+  dugme: 'Çözümüme bak', baslik: 'Çözümün',
+  bekle: 'Yazdıkların okunuyor, bir dakika sürebilir',
+  bos: 'Ekranda yazın yok. Çözümünü soruya ya da yanına yazarsan bakabilirim.',
+  hata: 'Hata burada başlıyor', yarim: 'Hata yok, burada kalmışsın', tamam: 'Çözümünde hata görünmüyor', eminDegil: 'Emin olamadım.',
+  isaretHata: 'Buraya bak', isaretKaldi: 'Burada kalmışsın',
+  dogruKisim: 'Buraya kadar iyi', ne: 'Ne yanlış?', neSupheli: 'Şüphelendiğim yer', neden: 'Neden?', dogrusu: 'Doğrusu',
+  devam: 'Buradan devam et', ilkAdim: 'İlk adımı göster', sonrakiAdim: 'Sonraki adım',
+  yerYok: 'Yerini yazının üstünde gösteremiyorum, aşağıya yazdım.',
+  gizle: 'İşareti gizle', goster: 'İşareti göster', geri: 'Sonuca dön', yeniden: 'Yeniden bak', kapat: 'Kapat',
+  not: 'Yapay zekâ baktı, yanılabilir.',
+  celiski: {
+    sik: 'Gemini\'nin bulduğu sonuç kayıtlı cevapla uyuşmuyor. Bu işaret hatalı olabilir.',
+    dogruydu: 'Cevabın doğru çıktı. Bu işaret hatalı olabilir.',
+    yanlisti: 'İşaretlediğin şık kayıtlı cevapla uyuşmuyor. Şıkkı yanlış işaretlemiş olabilirsin, belki de Gemini hatayı kaçırdı.',
+  },
+  araDugme: 'Yazdığıma bak',
+  araHata: 'İşaretli yeri yeniden kontrol et.', araYarim: 'Şimdiye kadar hata görmedim.', araSonra: 'Sıradaki adım:',
+  araNe: 'Bu satırı bir daha hesapla.', araSupheli: 'Bu ipucu hatalı olabilir.',
+  kayitli: 'Son çözümüne bak',
+};
 /** Yapay zekâ hata türlerine eklenenler (mantik/yapay-zeka.js okur). */
 export const YZ_HATA_M = {
   sekil: 'Bu soru bir şekle, grafiğe ya da tabloya dayanıyor. Yalnız yazıyla benzeri çıkmıyor, o yüzden yeni soru yazılmadı.',
+  yazi: 'Yazın okunamadı. Biraz daha büyük ve aralıklı yazıp tekrar dene.',
   tutmadi: 'Yazılan soru kontrolden geçmedi, yanlış soru göstermemek için attık. İstersen tekrar dene.',
 };
 
@@ -115,7 +152,9 @@ export const YZ_HATA_M = {
 export const REHBER_M = {
   baslik: 'Videodan sonra eklenenler',
   bolumler: [
-    ['Orman', 'Soru çözdükçe tohumun ağaca büyür. Her soruda yeni fidan çıkmaz, orman kurmak aylar sürer. Bugün ekranındaki orman kartına dokununca açılır.'],
+    ['Menü değişti', 'Videoda Ayarlar alt menüde görünüyor. Artık orada Orman var, Ayarlar için sağ üstteki dişliye dokun.'],
+    ['Orman', 'Soru çözdükçe tohumun ağaca büyür. Her soruda yeni fidan çıkmaz, orman kurmak aylar sürer. Alttaki Orman sekmesinden bakabilirsin. Bir ağaca dokunursan hangi gün büyüdüğünü görürsün.'],
+    ['Çözümüne baktır', 'Çözümünü ekrana yaz, cevap verdikten sonra "Çözümüme bak" düğmesine dokun. Yapay zekâ ilk hatanın yerini yazının üstünde işaretler, sonra oradan nasıl devam edeceğini adım adım gösterir. Çözerken takılırsan "Yazdığıma bak" düğmesine dokun. Yalnız nereye bakacağını ve sıradaki adımı söyler, bu ipucu sayılır. Yapay zekâ yanılabilir.'],
     ['Gelmediğin günler', 'Çalışmadığın günlerde orman solar, kaç sorunun biriktiğini de görürsün. Ağaçların silinmez, çözmeye başlayınca canlanır. Çok biriktiyse set küçülür. Gelemeyeceğin gün için Ayarlar\'dan mola günü ekle.'],
     ['Hatırlatma', 'Ayarlar\'da saatini seçip takvime ekleyebilirsin. Bildirimi de açabilirsin ama her gün geleceğinin garantisi yok.'],
     ['Benzer soru', 'Cevap verdikten sonra "Benzer bir soru" düğmesine dokun. Yapay zekâ yeni bir soru yazar, sonra onu baştan çözer. İki cevap tutarsa sana gösterir. İnternet ve yapay zekâ bağlantısı ister.'],

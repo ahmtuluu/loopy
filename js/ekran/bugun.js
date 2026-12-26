@@ -1,4 +1,4 @@
-import { h, dugme, ikonDugme, simge, yuvarlak, logo, bildir } from './ortak.js';
+import { h, dugme, ikonDugme, simge, yuvarlak, logo, bildir, ayarDislisi } from './ortak.js';
 import { hataMetni } from '../veri/depo.js';
 import { ayarlar, ayarla, veri, sinavGunu, sinavKesin } from '../durum.js';
 import { setOku, setBaslat, gunlukAdet, gelenSayisi, toparlamaPlani, denemeOku, denemeHavuzu } from '../setler.js';
@@ -48,7 +48,7 @@ export async function bugunEkrani(kok) {
   const sinav = sinavYazisi(v.gun);
 
   const basla = async (tur) => { if (await setBaslat(tur)) git(`#/coz/${tur}`); };
-  const ust = h('header', { class: 'marka' }, logo(), h('span', {}, KIMLIK.ad), sinav && h('span', { class: 'sinav' }, sinav));
+  const ust = h('header', { class: 'marka' }, logo(), h('span', {}, KIMLIK.ad), sinav && h('span', { class: 'sinav' }, sinav), ayarDislisi('bugun'));
 
   if (!v.canli.length) {
     kok.replaceChildren(ust, ...nasilSeridi(), h('section', { class: 'kahraman bos' },
@@ -56,7 +56,7 @@ export async function bugunEkrani(kok) {
       h('p', {}, 'Denemede ya da test kitabında takıldığın soruyu fotoğrafla. 3, 7 ve 21 gün sonra yeniden karşına çıkar, üçünü de geçince öğrenilmiş sayılır.'),
       h('div', { class: 'aralik', role: 'img', 'aria-label': 'Ekle, 3 gün, 7 gün, 21 gün' },
         [['Ekle', 0], ['3 gün', 1], ['7 gün', 2], ['21 gün', 3]].map(([ad, n]) => h('div', {}, yuvarlak(n), h('span', {}, ad)))),
-      dugme('İlk soruyu ekle', () => git('#/ekle'), { cins: 'ana buyuk', ikon: 'ekle' })));
+      dugme('İlk soruyu ekle', () => git('#/ekle'), { cins: 'ana buyuk', ikon: 'ekle' })), ormanKarti(v));
     return null;
   }
 

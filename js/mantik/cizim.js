@@ -8,6 +8,22 @@ export function defterAc() {
 export function defterKur(cizgiler) {
   return { cizgiler: [...cizgiler], gecmis: cizgiler.map((c) => ({ ekle: c })) };
 }
+export const MUREKKEP = '#1b3f8f';
+/** Çizginin i. noktasına kadar olan son parçasını çizer. yer: görselin tuvaldeki yeri. */
+export function cizgiParcasi(c, cizgi, i, yer) {
+  const n = cizgi.n, k = cizgi.k * yer.en;
+  const x = (j) => yer.x + n[j] * yer.en, y = (j) => yer.y + n[j + 1] * yer.boy;
+  c.lineWidth = Math.max(0.7, k * (0.45 + 1.1 * n[i + 2]));
+  c.beginPath();
+  if (i === 0) { c.moveTo(x(0), y(0)); c.lineTo(x(0) + 0.01, y(0)); } else {
+    // Ara noktaların ortasından geçen eğri köşeleri yumuşatır.
+    const a = Math.max(0, i - 6), b = i - 3;
+    c.moveTo((x(a) + x(b)) / 2, (y(a) + y(b)) / 2);
+    c.quadraticCurveTo(x(b), y(b), (x(b) + x(i)) / 2, (y(b) + y(i)) / 2);
+    if (i === n.length - 3) c.lineTo(x(i), y(i));
+  }
+  c.stroke();
+}
 export function cizgiEkle(d, cizgi) {
   d.cizgiler.push(cizgi);
   d.gecmis.push({ ekle: cizgi });

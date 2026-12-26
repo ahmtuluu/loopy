@@ -2,8 +2,8 @@
 import { yukselt } from '../mantik/tekrar.js';
 
 const AD = 'soru-havuzu'; // Görünen ada bağlı değil, değiştirme: değişirse kayıtlar bulunamaz.
-const SEMA = 2;
-const DEPOLAR = ['sorular', 'fotolar', 'denemeler', 'anlatimlar', 'defterler', 'ayarlar'];
+const SEMA = 3;
+const DEPOLAR = ['sorular', 'fotolar', 'denemeler', 'anlatimlar', 'defterler', 'ayarlar', 'incelemeler'];
 let vtSozu = null;
 
 export function kimlikUret() {
@@ -37,6 +37,7 @@ function ac() {
           if (c) { c.update(yukselt(c.value)); c.continue(); }
         };
       }
+      if (o.oldVersion < 3) vt.createObjectStore('incelemeler', { keyPath: 'soruId' });
     };
     i.onblocked = () => red(new Error('Uygulama başka bir sekmede açık. O sekmeyi kapatıp yenile.'));
     i.onsuccess = () => {
@@ -116,37 +117,43 @@ export const denemeBitir = (kayit, deneme) => islem(['sorular', 'denemeler', 'de
 export const anlatim = (soruId) => getir('anlatimlar', soruId);
 export const anlatimYaz = (a) => islem(['anlatimlar'], 'readwrite', (d) => { d.put(a); });
 
+/** Öğrencinin çözümünün son incelemesi, çizgileriyle birlikte: { soruId, imza, cizgiler, secilen, ... } */
+export const inceleme = (soruId) => getir('incelemeler', soruId);
+export const incelemeYaz = (k) => islem(['incelemeler'], 'readwrite', (d) => { d.put(k); });
+
 export const defter = (soruId) => getir('defterler', soruId);
 export const defterYaz = (k) => islem(['defterler'], 'readwrite', (d) => { d.put(k); });
 export const defterSil = (idler) => islem(['defterler'], 'readwrite', (d) => { idler.forEach((id) => d.delete(id)); });
 export const defterler = () => hepsi('defterler');
 export const ayarSil = (ad) => islem(['ayarlar'], 'readwrite', (d) => { d.delete(ad); });
 
-export const kaliciSil = (liste) => islem(['sorular', 'fotolar', 'anlatimlar', 'defterler'], 'readwrite', (sd, fd, an, df) => {
+export const kaliciSil = (liste) => islem(['sorular', 'fotolar', 'anlatimlar', 'defterler', 'incelemeler'], 'readwrite', (sd, fd, an, df, inc) => {
   for (const s of liste) {
     sd.delete(s.id);
     an.delete(s.id);
     df.delete(s.id);
+    inc.delete(s.id);
     fd.delete(s.foto);
     if (s.cozumFoto) fd.delete(s.cozumFoto);
   }
 });
 
-export const tumVeri = () => islem(DEPOLAR.slice(0, 4), 'readonly', (s, f, d, a) => {
-  const i = [s.getAll(), f.getAll(), d.getAll(), a.getAll()];
-  return () => ({ sorular: i[0].result, fotolar: i[1].result, denemeler: i[2].result, anlatimlar: i[3].result });
+export const tumVeri = () => islem(['sorular', 'fotolar', 'denemeler', 'anlatimlar', 'incelemeler'], 'readonly', (...depolar) => {
+  const i = depolar.map((d) => d.getAll());
+  return () => ({ sorular: i[0].result, fotolar: i[1].result, denemeler: i[2].result, anlatimlar: i[3].result, incelemeler: i[4].result });
 });
 
 /**
  * Her şeyi verilen hâle getirir. Yarıda hata olursa eski veri aynen kalır.
  * Ayarlar deposu boşaltılmaz: cihazdaki yapay zekâ anahtarı geri yüklemede durur.
  */
-export const yerineKoy = (veri, ayarlar = {}) => islem(DEPOLAR, 'readwrite', (s, f, d, an, df, a) => {
-  s.clear(); f.clear(); d.clear(); an.clear();
+export const yerineKoy = (veri, ayarlar = {}) => islem(DEPOLAR, 'readwrite', (s, f, d, an, df, a, inc) => {
+  s.clear(); f.clear(); d.clear(); an.clear(); inc.clear();
   veri.sorular.forEach((x) => s.put(x));
   veri.fotolar.forEach((x) => f.put(x));
   veri.denemeler.forEach((x) => d.put(x));
   veri.anlatimlar.forEach((x) => an.put(x));
+  veri.incelemeler.forEach((x) => inc.put(x));
   const canli = new Set(veri.sorular.map((x) => x.id));
   df.getAllKeys().onsuccess = (e) => e.target.result.forEach((id) => { if (!canli.has(id)) df.delete(id); });
   a.delete('set-gunluk'); a.delete('set-serbest');

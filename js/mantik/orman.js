@@ -85,6 +85,19 @@ export function ormanHesapla(denemeler) {
   return ormanKur(t);
 }
 
+/** Her ağacın tamamlandığı gün, sırayla. Sonradan gelen kayıt eskilerin gününü değiştirmez. */
+export function agacGunleri(denemeler) {
+  const b = buyumeler(denemeler), gunler = [];
+  let t = 0;
+  // Map ekleme sırasını korur: buyumeler kayıt sırasıyla doldurur.
+  const gun = new Map(denemeler.map((d) => [d.id, d.gun]));
+  for (const [id, p] of b) {
+    t += p;
+    while (gunler.length < Math.floor(t / AGAC_PUANI)) gunler.push(gun.get(id));
+  }
+  return gunler;
+}
+
 /** Bir setin kattığı: önce ve sonra. Set bitince "filiz fidana döndü" demek için. */
 export function setBuyumesi(denemeler, gun, idler) {
   const setin = new Set(idler);

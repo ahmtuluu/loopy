@@ -20,8 +20,8 @@ import { bildirimAcik, planYaz } from './servis/hatirlatici.js';
 import { yzKur } from './servis/yz-kur.js';
 
 const EKRANLAR = { bugun: bugunEkrani, ekle: ekleEkrani, coz: cozEkrani, havuz: havuzEkrani, soru: soruEkrani, profil: profilEkrani, ayarlar: ayarlarEkrani, ders: dersEkrani, deneme: denemeEkrani, nasil: nasilEkrani, orman: ormanEkrani };
-const UST_MENU = { soru: 'havuz', ders: 'bugun', deneme: 'bugun', nasil: 'bugun', orman: 'bugun' };
-const MENU = [['bugun', 'Bugün'], ['havuz', 'Havuz'], ['ekle', 'Ekle'], ['profil', 'Profil'], ['ayarlar', 'Ayarlar']];
+const UST_MENU = { soru: 'havuz', ders: 'bugun', deneme: 'bugun', nasil: 'bugun', ayarlar: 'profil' };
+const MENU = [['bugun', 'Bugün'], ['havuz', 'Havuz'], ['ekle', 'Ekle'], ['orman', 'Orman'], ['profil', 'Profil']];
 const SILME_SURESI = 30 * 86400000;
 
 const ana = document.getElementById('ana');

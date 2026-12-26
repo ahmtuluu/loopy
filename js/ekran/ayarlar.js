@@ -7,7 +7,7 @@ import { gunEkle, gunGecerli, gunYaz, gunStr } from '../mantik/tarih.js';
 import { molaEngeli, MOLA_GERI, MOLA_ILERI } from '../mantik/orman.js';
 import { saatGecerli } from '../mantik/hatirlatma.js';
 import { bildirimVar, bildirimAcik, bildirimAc, bildirimKapat, takvimIndir } from '../servis/hatirlatici.js';
-import { HATIRLAT_M, KONU_M, MOLA_M, SINAV_M } from '../metinler.js';
+import { HATIRLAT_M, KONU_M, MOLA_M, ONAY_M, SINAV_M } from '../metinler.js';
 import { KIMLIK } from '../kimlik.js';
 import { yzKur, anahtarYaz, anahtarSil, anahtarDene, seciliModel } from '../servis/yz-kur.js';
 import { kodAc, kodAyikla } from '../mantik/kurulum-kodu.js';
@@ -178,7 +178,7 @@ function hatirlatmaBolumu() {
   return yer;
 }
 
-export async function ayarlarEkrani(kok) {
+export async function ayarlarEkrani(kok, [nereden = 'bugun'] = []) {
   const yzBolum = await yapayZekaBolumu();
   const degis = (ad, sonra) => async (d) => {
     try { await ayarla(ad, d); sonra?.(); } catch (e) { bildir(depo.hataMetni(e)); }
@@ -238,7 +238,7 @@ export async function ayarlarEkrani(kok) {
   };
   depolama().catch(() => { alanBilgi.textContent = 'Kullanılan alan okunamıyor.'; });
 
-  kok.replaceChildren(h('h1', {}, 'Ayarlar'),
+  kok.replaceChildren(h('div', { class: 'baslik-satir sol' }, ikonDugme('Geri', 'geri', () => { location.hash = `#/${['orman', 'profil', 'havuz'].includes(nereden) ? nereden : 'bugun'}`; }, { id: 'ayar-geri' }), h('h1', {}, 'Ayarlar')),
     h('div', { class: 'ayar-listesi' },
       h('section', {}, h('a', { class: 'dugme nasil-ac', href: '#/nasil/ayarlar', id: 'nasil-ayar' }, simge('oynat'), h('span', {}, 'Nasıl kullanılır?'))),
       h('section', {}, h('h2', {}, 'Alan'), secenekler({ baslik: 'Alan', liste: ALANLAR.map(({ id, ad }) => ({ id, ad })), deger: ayarlar.alan, degisince: degis('alan') }), h('p', { class: 'ipucu' }, 'Değiştirirsen kayıtlı sorular silinmez, yalnız ders listesi değişir.')),
@@ -256,7 +256,7 @@ export async function ayarlarEkrani(kok) {
         h('div', { class: 'marka' }, logo(), h('span', {}, KIMLIK.ad), h('small', {}, `Sürüm ${KIMLIK.surum}`)),
         h('p', {}, KONU_M.hakkinda(gunYaz(KAYNAK.kontrol, true))),
         h('p', {}, KONU_M.eskiBilgi),
-        h('p', {}, 'Fotoğraflar bu cihazda durur. Yapay zekâ düğmesine basarsan yalnız o sorunun fotoğrafı Google\'a gider. İzleme yoktur.'),
+        h('p', {}, ONAY_M.hakkinda),
         damga())));
   return null;
 }

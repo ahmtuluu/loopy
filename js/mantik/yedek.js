@@ -10,14 +10,15 @@ import { sureKaydi } from './gelisim.js';
 const IMZA = 'SORUHAVUZU1\n';
 // 1: ilk sürüm (0.1). 2: yoklama günü ve kayıtlı yapay zekâ anlatımları.
 // 3: çözüm süresi, öğrenme işareti, yapay zekâ soruları, mola günleri, elle yazılan sınav günü (0.4).
-export const YEDEK_SURUMU = 3;
+// 4: öğrencinin çözümünün incelemesi ve o çözümün çizgileri (0.5).
+export const YEDEK_SURUMU = 4;
 const TURLER = ['image/jpeg', 'image/png', 'image/webp'];
 const SIKLAR = ['A', 'B', 'C', 'D', 'E'];
 export class YedekHatasi extends Error {}
 
 const oku = async (blob) => new Uint8Array(await blob.arrayBuffer());
 
-export async function yedekOlustur({ sorular, denemeler, fotolar, ayarlar, anlatimlar = [] }, zaman) {
+export async function yedekOlustur({ sorular, denemeler, fotolar, ayarlar, anlatimlar = [], incelemeler = [] }, zaman) {
   const parcalar = [], liste = [];
   for (const f of fotolar) {
     const kayit = { id: f.id, en: f.en, boy: f.boy };
@@ -29,7 +30,7 @@ export async function yedekOlustur({ sorular, denemeler, fotolar, ayarlar, anlat
     liste.push(kayit);
   }
   const baslik = new TextEncoder().encode(JSON.stringify({
-    surum: YEDEK_SURUMU, zaman, sorular, denemeler, ayarlar, anlatimlar, fotolar: liste,
+    surum: YEDEK_SURUMU, zaman, sorular, denemeler, ayarlar, anlatimlar, incelemeler, fotolar: liste,
   }));
   const boy = new Uint8Array(4);
   new DataView(boy.buffer).setUint32(0, baslik.length);
@@ -86,6 +87,18 @@ function anlatimTemizle(a) {
   }];
 }
 
+const cizgiMi = (c) => sayi(c?.k) && Array.isArray(c.n) && c.n.length > 0 && c.n.length % 3 === 0 && c.n.every(sayi);
+/** İnceleme de anlatım gibi: bozuksa yalnız kendisi atlanır. */
+function incelemeTemizle(r) {
+  if (!r || !kimlik(r.soruId) || !['hata', 'yarim', 'tamam'].includes(r.durum) || !['yuksek', 'orta', 'dusuk'].includes(r.emin) || !Array.isArray(r.cizgiler) || !r.cizgiler.length || !r.cizgiler.every(cizgiMi)) return [];
+  const k = r.kutu, kutu = k && ['x', 'y', 'en', 'boy'].every((a) => sayi(k[a])) && k.en >= 0 && k.boy >= 0 ? { x: k.x, y: k.y, en: k.en, boy: k.boy } : null;
+  return [{
+    soruId: r.soruId, imza: metin(r.imza, 40), cizgiler: r.cizgiler.map((c) => ({ n: c.n, k: c.k })), secilen: SIKLAR.includes(r.secilen) ? r.secilen : null,
+    durum: r.durum, emin: r.emin, sik: SIKLAR.includes(r.sik) ? r.sik : null, kutu, not: metin(r.not, 60), dogruKisim: metin(r.dogruKisim, 600), ne: metin(r.ne, 600),
+    neden: metin(r.neden, 800), dogrusu: metin(r.dogrusu, 600), devam: (Array.isArray(r.devam) ? r.devam : []).slice(0, 6).map((x) => metin(x, 800)).filter(Boolean), model: metin(r.model, 80), zaman: sayi(r.zaman) ? r.zaman : 0,
+  }];
+}
+
 /** Dosyayı baştan sona doğrular. Hata varsa YedekHatasi atar, veriye dokunmaz. */
 export async function yedekCoz(dosya) {
   const bas = await oku(dosya.slice(0, IMZA.length + 4));
@@ -127,7 +140,8 @@ export async function yedekCoz(dosya) {
   if (Number.isInteger(a.gunluk) && a.gunluk >= 1 && a.gunluk <= 50) ayarlar.gunluk = a.gunluk;
   if (Array.isArray(a.molalar)) ayarlar.molalar = [...new Set(a.molalar.filter(gunGecerli))].slice(-400);
   if (gunGecerli(a.sinavGunu)) ayarlar.sinavGunu = a.sinavGunu;
-  return { zaman: sayi(b.zaman) ? b.zaman : null, sorular, denemeler: b.denemeler.map(denemeTemizle), fotolar, ayarlar, anlatimlar: (Array.isArray(b.anlatimlar) ? b.anlatimlar : []).flatMap(anlatimTemizle) };
+  return { zaman: sayi(b.zaman) ? b.zaman : null, sorular, denemeler: b.denemeler.map(denemeTemizle), fotolar, ayarlar, anlatimlar: (Array.isArray(b.anlatimlar) ? b.anlatimlar : []).flatMap(anlatimTemizle),
+    incelemeler: (Array.isArray(b.incelemeler) ? b.incelemeler : []).flatMap(incelemeTemizle) };
 }
 
 /** Birleştirme: aynı kimlikte yeni güncellenen kazanır, hiçbir kayıt kaybolmaz. */
@@ -137,6 +151,9 @@ export function birlestir(mevcut, gelen) {
   const d = new Map([...gelen.denemeler, ...mevcut.denemeler].map((x) => [x.id, x]));
   const f = new Map([...gelen.fotolar, ...mevcut.fotolar].map((x) => [x.id, x]));
   const a = new Map([...(gelen.anlatimlar ?? []), ...(mevcut.anlatimlar ?? [])].map((x) => [x.soruId, x]));
+  // İncelemede yeni olan kalır.
+  const i = new Map((mevcut.incelemeler ?? []).map((x) => [x.soruId, x]));
+  for (const x of gelen.incelemeler ?? []) if (!i.has(x.soruId) || i.get(x.soruId).zaman < x.zaman) i.set(x.soruId, x);
   const gerekli = new Set([...s.values()].flatMap((x) => [x.foto, x.cozumFoto]));
-  return { sorular: [...s.values()], denemeler: [...d.values()], anlatimlar: [...a.values()], fotolar: [...f.values()].filter((x) => gerekli.has(x.id)) };
+  return { sorular: [...s.values()], denemeler: [...d.values()], anlatimlar: [...a.values()], incelemeler: [...i.values()], fotolar: [...f.values()].filter((x) => gerekli.has(x.id)) };
 }

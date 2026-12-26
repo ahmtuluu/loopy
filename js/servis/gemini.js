@@ -2,6 +2,7 @@
 // aistudio.google.com/docs/models/gemini-helium, /structured-output, /image-understanding, /api-errors
 // Belge örneklerindeki Api-Revision başlığı bilerek yok: tarayıcı ön isteği onunla 403 alıyor.
 // Yayımlanan uygulamada anahtar cihazda tutulmaz; araya kendi sunucun girer.
+import { incelemeIstegi, incelemeSemasi, incelemeDogrula } from '../mantik/inceleme.js';
 import { YzHatasi, ANLATIM_ISTEGI, ANLATIM_SEMASI, KONU_SEMASI, BENZER_SEMASI, konuIstegi, benzerIstegi, metinAnlatimIstegi, anlatimDogrula, konuDogrula, benzerDogrula } from '../mantik/yapay-zeka.js';
 
 export const VARSAYILAN_MODEL = 'gemini-helium';
@@ -122,6 +123,10 @@ export function geminiSaglayici(ayar, { getir = (...a) => fetch(...a), sure = SU
           if (tur === 2) throw new YzHatasi('tutmadi');
         }
       }
+    },
+    /** Tek istek. gorsel: soru ve el yazısı birlikte. kip: 'tam' (cevaptan sonra) | 'ara' (çözerken, sonuç söylenmez). */
+    async incele({ gorsel, kip, isaret }) {
+      return incelemeDogrula(await iste({ metin: incelemeIstegi(kip), gorsel, sema: incelemeSemasi(kip), dusunme: 'high', isaret }), kip);
     },
     async dene({ isaret } = {}) { await iste({ metin: 'Yalnız "tamam" yaz.', dusunme: 'minimal', isaret }); },
   };

@@ -6,7 +6,7 @@ export const KIMLIK = {
   slogan: 'Çözene kadar döner.',
   aciklama: 'Çözemediğin YKS sorularını topla, zamanı gelince yeniden çöz.',
   imza: ['made by', 'ahulu'],
-  surum: '0.4.0',
+  surum: '0.5.0',
   renk: '#14493d',
   zemin: '#eef2ee',
 };

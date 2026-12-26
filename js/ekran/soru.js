@@ -1,6 +1,8 @@
 // Tek sorunun ayrıntısı: düzenleme ve silme.
 import { h, dugme, ikonDugme, bildir, adresHavuzu, buyukGoster, yuvarlak } from './ortak.js';
 import { soruFormu } from './form.js';
+import { incelemePenceresi } from './inceleme.js';
+import { INCELE_M } from '../metinler.js';
 import * as depo from '../veri/depo.js';
 import { gunYaz } from '../mantik/tarih.js';
 import { guncelKonu } from '../mantik/mufredat.js';
@@ -9,7 +11,7 @@ import { OGRENILDI } from '../mantik/tekrar.js';
 export async function soruEkrani(kok, [id]) {
   const soru = await depo.soru(id);
   if (!soru || soru.silindi) { location.replace('#/havuz'); return null; }
-  const [foto, cozum] = await Promise.all([depo.foto(soru.foto), soru.cozumFoto ? depo.foto(soru.cozumFoto) : null]);
+  const [foto, cozum, inceleme] = await Promise.all([depo.foto(soru.foto), soru.cozumFoto ? depo.foto(soru.cozumFoto) : null, depo.inceleme(id)]);
   const adresler = adresHavuzu();
   const deger = { ders: soru.ders, konu: guncelKonu(soru.konu), dogru: soru.dogru, neden: soru.neden, kaynak: soru.kaynak, cozum };
   const form = soruFormu(deger, adresler, { foto: foto?.blob });
@@ -55,6 +57,7 @@ export async function soruEkrani(kok, [id]) {
         foto ? h('button', { type: 'button', class: 'resim-dugme', 'aria-label': 'Soruyu büyüt', onclick: () => buyukGoster(foto.blob, 'Soru') }, h('img', { src: adresler.al(foto.blob), alt: 'Soru' })) : h('p', {}, 'Fotoğraf okunamadı.'),
         h('div', { class: 'satir durum-satiri' }, h('span', { class: 'basamaklar', 'aria-hidden': 'true' }, [1, 2, 3].map((n) => yuvarlak(soru.basamak >= n ? 3 : 0))),
           h('span', {}, soru.basamak >= OGRENILDI ? `Öğrenildi${soru.yoklamaGunu ? `, ${gunYaz(soru.yoklamaGunu)} günü yoklanacak` : ''}` : `Sıradaki tekrar: ${gunYaz(soru.sonrakiGun)}`)),
+        foto && inceleme && dugme(INCELE_M.kayitli, () => incelemePenceresi(soru, foto).catch((e) => bildir(depo.hataMetni(e))), { ikon: 'kalem', id: 'son-cozum' }),
         sil),
       h('div', {}, form.el, h('div', { class: 'yapiskan' }, kaydet))));
   return () => adresler.birak();

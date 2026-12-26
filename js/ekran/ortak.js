@@ -29,7 +29,8 @@ const SIMGELER = {
   ekle: 'M12 5v14M5 12h14',
   havuz: 'M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z',
   profil: 'M5 20V11M12 20V4M19 20v-6',
-  ayarlar: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
+  ayarlar: 'M18.7 10.2L21.1 10.4L21.1 13.6L18.7 13.8L18.0 15.4L19.5 17.3L17.3 19.5L15.4 18.0L13.8 18.7L13.6 21.1L10.4 21.1L10.2 18.7L8.6 18.0L6.7 19.5L4.5 17.3L6.0 15.4L5.3 13.8L2.9 13.6L2.9 10.4L5.3 10.2L6.0 8.6L4.5 6.7L6.7 4.5L8.6 6.0L10.2 5.3L10.4 2.9L13.6 2.9L13.8 5.3L15.4 6.0L17.3 4.5L19.5 6.7L18.0 8.6zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  orman: 'M8.500 21v-5M8.500 16c-3 0-5-1.900-5-4.300 0-1.700 1-2.900 2-3.500C5.500 5.500 6.500 4 8.500 4s3 1.500 3 4.200c1 .600 2 1.800 2 3.500 0 2.400-2 4.300-5 4.300zM17.500 21v-3M17.500 8.500l3.500 9.500h-7',
   kapat: 'M6 6l12 12M18 6L6 18',
   geri: 'M9 7L4 12l5 5M4.500 12H15a5 5 0 0 1 0 10h-2',
   kalem: 'M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3.500 3.500L8.500 19zM14.500 6l3.500 3.500',
@@ -90,6 +91,9 @@ export function secenekler({ baslik, liste, deger = null, degisince, cins = 'cip
 
 /** Optik yuvarlak: seviye 0..3 kadar dolu. */
 export const yuvarlak = (seviye, ek = '') => h('i', { class: `yuvarlak d${seviye} ${ek}`, 'aria-hidden': 'true' });
+
+/** Ayarlar menüde değil, ana ekranların sağ üstündeki dişlide. nereden: geri dönülecek ekran. */
+export const ayarDislisi = (nereden) => h('a', { class: 'ikon-dugme ayar-disli', href: `#/ayarlar/${nereden}`, 'aria-label': 'Ayarlar', title: 'Ayarlar' }, simge('ayarlar'));
 
 let bildirimSuresi;
 export function bildir(metin, { eylem, eylemAdi, sure = 5000, kalici = false } = {}) {

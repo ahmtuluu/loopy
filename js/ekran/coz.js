@@ -2,6 +2,7 @@ import { h, dugme, ikonDugme, yuvarlak, simge, bildir, kademeliGoster } from './
 import { tahtaAc } from './tahta.js';
 import { defterAl, defterSaklayici } from './defterler.js';
 import { ipucuKutusu, cozumPenceresi, anlatimVar } from './yardim.js';
+import { araKutusu, incelemeAl, incelemePaneli } from './inceleme.js';
 import { rozet } from './dersler.js';
 import * as depo from '../veri/depo.js';
 import { benzerPenceresi } from './benzer.js';
@@ -14,7 +15,7 @@ import { setBuyumesi, sonrakiZaman } from '../mantik/orman.js';
 import { sayacBagla } from '../mantik/sayac.js';
 import { sureKaydi } from '../mantik/gelisim.js';
 import { saglayiciVar } from '../servis/cozum-saglayici.js';
-import { BENZER_M, GELISIM_M, GERI_M, ORMAN_M } from '../metinler.js';
+import { BENZER_M, GELISIM_M, GERI_M, INCELE_M, ORMAN_M } from '../metinler.js';
 import { ders as dersBul, konu as konuBul } from '../mantik/mufredat.js';
 
 const SIKLAR = ['A', 'B', 'C', 'D', 'E'];
@@ -43,11 +44,11 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
   const set = await setOku(tur, v);
   if (!set) { location.replace('#/bugun'); return null; }
   const sorular = new Map(v.canli.map((s) => [s.id, s]));
-  let tahta = null, saklayici = null, ipucu = null, onceki = null, kapandi = false, sayac = null, sonZaman = sonrakiZaman(v.denemeler, 0);
+  let tahta = null, saklayici = null, ipucu = null, ara = null, onceki = null, kapandi = false, sayac = null, sonZaman = sonrakiZaman(v.denemeler, 0);
   /** Süre bilinmiyorsa null yazılır: sonradan uydurma bir hız çıkmasın. */
   const sureSakla = (id) => (ms) => { (set.sureler ??= {})[id] = ms; depo.setSureYaz(setAdi(tur), id, ms).catch(() => {}); };
   const sayacBirak = () => { if (sayac) { const { id, s } = sayac; sayac = null; const ms = s.bitir(); if (!set.sonuclar[id]) sureSakla(id)(ms); } };
-  const birak = () => { sayacBirak(); ipucu?.birak?.(); saklayici?.kapat(); tahta?.kapat(); tahta = saklayici = ipucu = null; };
+  const birak = () => { sayacBirak(); ipucu?.birak?.(); ara?.birak?.(); saklayici?.kapat(); tahta?.kapat(); tahta = saklayici = ipucu = ara = null; };
   // Sonuç ekranındayken kapatıldıysa o sorunun karalaması artık gerekmez.
   await depo.defterSil(set.idler.filter((id) => set.sonuclar[id]));
 
@@ -98,7 +99,7 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
     tahta = tahtaAc({
       blob: foto.blob, defter, kalemVar: ayarlar.kalemVar,
       kalemGorulunce: () => ayarla('kalemVar', true).catch(() => {}),
-      degisince: () => saklayici?.degisti(),
+      degisince: () => { saklayici?.degisti(); ara?.degisti?.(); },
     });
     const buTahta = tahta;
     saklayici = defterSaklayici(id, () => buTahta.defter);
@@ -113,11 +114,19 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
     });
     if (kapandi) { birak(); return; }
     ipucu = kutu;
+    const araKutu = ara = araKutusu({
+      soru, foto, tahta, bakilan: set.bakilan?.[id] ?? null,
+      alindi: async (r) => {
+        const bakilan = { ...set.bakilan, [id]: r };
+        await depo.ayarYaz(setAdi(tur), { ...set, bakilan });
+        set.bakilan = bakilan;
+      },
+    });
     const panel = h('div', { class: 'cevap', 'aria-live': 'polite' });
     const d = dersBul(soru.ders);
     kok.replaceChildren(
       h('header', { class: 'coz-ust' }, ikonDugme('Çözmeyi bırak', 'kapat', () => { location.hash = '#/bugun'; }), rozet(soru.ders), h('span', { class: 'coz-ders' }, d.tamAd, yoklamaGeldi(soru, v.gun) && h('small', {}, ' yoklama')), ilerleme(id)),
-      tahta.sahne, h('div', { class: 'coz-yan' }, tahta.araclar, kutu, panel));
+      tahta.sahne, h('div', { class: 'coz-yan' }, tahta.araclar, h('div', { class: 'yardimlar' }, kutu, araKutu), panel));
 
     const once = set.sureler?.[id];
     sayac = { id, s: sayacBagla(once, sureSakla(id)) };
@@ -136,8 +145,22 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
     const anlatDugmesi = () => anlatilir && dugme('Adım adım anlat', () => cozumPenceresi(soru, foto), { ikon: 'ipucu', id: 'anlat' });
     const benzerDugmesi = () => saglayiciVar() && dugme(BENZER_M.dugme, () => benzerPenceresi(soru, foto), { ikon: 'dondur', id: 'benzer' });
 
+    /** Sonuç ekranından: ekrandaki çözümü inceletir, işareti yazının üstüne koyar. */
+    const bakYeri = h('div', { class: 'yardim-yer', 'aria-live': 'polite' });
+    const cozumeBak = async (don, secilen, yeniden = false) => {
+      const kayit = await incelemeAl(bakYeri, { soru, foto, tahta: buTahta, secilen, yeniden });
+      if (!kayit || tahta !== buTahta || !bakYeri.isConnected) return;
+      panel.className = 'cevap sonuc';
+      panel.replaceChildren(await incelemePaneli({
+        kayit, soru, tahta: buTahta,
+        geri: () => { buTahta.isaretle(null); don(); },
+        yeniden: () => { buTahta.isaretle(null); don(); cozumeBak(don, secilen, true).catch((e) => bildir(depo.hataMetni(e))); },
+      }));
+      panel.querySelector('h2').scrollIntoView({ block: 'nearest' });
+    };
+
     const isle = async (ham, secilen, eski = null) => {
-      const gun = bugun(), ipuclu = ipucuSayisi() > 0;
+      const gun = bugun(), ipuclu = ipucuSayisi() > 0 || (set.bakilan?.[id]?.emin ?? 'dusuk') !== 'dusuk'; // "Emin olamadım" ipucu değildir.
       // İpucuyla gelen doğru, basamak ilerletmez.
       const sonuc = ham === 'dogru' && ipuclu ? 'emin-degil' : ham;
       const yeni = { ...cevapla(soru, sonuc, gun, sinavGunu), guncelleme: Date.now() };
@@ -154,12 +177,14 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
       delete sonuclar[id];
       await depo.cevapYaz({ soru, denemeSil: deneme.id, setAdi: setAdi(tur), set: { ...set, sonuclar } });
       set.sonuclar = sonuclar;
+      buTahta.isaretle(null);
+      araKutu.tazele?.();
       soruCiz();
     };
 
     function soruCiz() {
       panel.className = 'cevap';
-      kutu.hidden = false;
+      kutu.hidden = araKutu.hidden = false;
       panel.replaceChildren(...(soru.dogru
         ? [h('div', { class: 'siklar', role: 'group', 'aria-label': 'Cevabın' },
             SIKLAR.map((x) => h('button', { type: 'button', class: 'sik-dugme', 'aria-label': `${x} şıkkı`, onclick: bas(() => isle(x === soru.dogru ? 'dogru' : 'yanlis', x)) }, x))),
@@ -170,11 +195,16 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
 
     function sonucCiz(yeni, deneme) {
       ipucu?.birak?.();
-      kutu.hidden = true;
+      ara?.birak?.();
+      kutu.hidden = araKutu.hidden = true;
+      buTahta.isaretle(null);
       const iyi = deneme.sonuc !== 'yanlis';
       const erken = iyi && !zamaniGeldi(soru, deneme.gun) && yeni.basamak < OGRENILDI;
       const baslik = deneme.sonuc === 'emin-degil' ? (deneme.ipucu ? 'Doğru, ipucuyla' : 'Doğru, ama emin değildin') : iyi ? 'Doğru' : soru.dogru ? `Doğru cevap ${soru.dogru}` : 'Çözemedin';
-      const sira = dugme(siradaki() ? 'Sıradaki soru' : 'Seti bitir', bas(goster), { cins: 'ana buyuk', ikon: 'ileri', id: 'siradaki' });
+      // Yanlışta ve ekranda yazı varken önce hataya bakmak öne çıkar.
+      const onde = !iyi && saglayiciVar() && buTahta.defter.cizgiler.length > 0;
+      const bak = saglayiciVar() && dugme(INCELE_M.dugme, bas(() => cozumeBak(() => sonucCiz(yeni, deneme), deneme.secilen)), { ikon: 'kalem', cins: onde ? 'ana buyuk' : '', id: 'cozume-bak' });
+      const sira = dugme(siradaki() ? 'Sıradaki soru' : 'Seti bitir', bas(goster), { cins: onde ? 'buyuk' : 'ana buyuk', ikon: 'ileri', id: 'siradaki' });
       panel.className = `cevap sonuc ${iyi ? 'iyi' : 'olmadi'}`;
       panel.replaceChildren(...[
         h('div', { class: 'sonuc-baslik' }, simge(iyi ? 'dogru' : 'yanlis'), h('div', {},
@@ -183,7 +213,8 @@ export async function cozEkrani(kok, [tur = 'gunluk']) {
           h('p', {}, konuBul(soru.konu).ad))),
         h('div', { class: 'basamaklar', role: 'img', 'aria-label': `3 basamaktan ${yeni.basamak} tanesi tamam` }, [1, 2, 3].map((n) => yuvarlak(yeni.basamak >= n ? 3 : 0))),
         h('p', { class: 'ipucu' }, neZaman(yeni, deneme.gun, soru), deneme.ipucu && iyi && yeni.basamak < OGRENILDI ? ' İpucu aldığın için basamak atlamadı.' : erken && ' Erken çözdüğün için basamak atlamadı.'),
-        (cozum || anlatilir) && h('div', { class: 'cozum-yollari' }, cozumDugmesi(), anlatDugmesi(), benzerDugmesi()),
+        onde && bak, bakYeri,
+        (cozum || anlatilir) && h('div', { class: 'cozum-yollari' }, !onde && bak, cozumDugmesi(), anlatDugmesi(), benzerDugmesi()),
         sira,
         h('div', { class: 'satir' },
           deneme.sonuc === 'dogru' && dugme('Emin değildim', bas(() => isle('emin-degil', deneme.secilen, deneme)), { cins: 'sade' }),

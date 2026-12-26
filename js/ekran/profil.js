@@ -1,4 +1,4 @@
-import { h, yuvarlak, dugme, simge } from './ortak.js';
+import { h, yuvarlak, dugme, simge, ayarDislisi } from './ortak.js';
 import { ayarlar, veri } from '../durum.js';
 import { setBaslat } from '../setler.js';
 import { sinavYazisi, haftaSatiri, soruKonulari } from './bugun.js';
@@ -27,7 +27,7 @@ const acik = new Set(); // Açık bırakılan dersler ekrana dönünce açık ka
 export async function profilEkrani(kok) {
   const v = await veri();
   const alan = ALANLAR.find((a) => a.id === ayarlar.alan);
-  const ust = h('div', { class: 'profil-ust' }, h('h1', {}, 'Profilim'), h('p', {}, [alan?.ad, sinavYazisi(v.gun)].filter(Boolean).join(', ')));
+  const ust = h('div', { class: 'profil-ust' }, h('h1', {}, 'Profilim'), h('p', {}, [alan?.ad, sinavYazisi(v.gun)].filter(Boolean).join(', ')), ayarDislisi('profil'));
   if (!v.canli.length) {
     kok.replaceChildren(ust, h('div', { class: 'bos-durum' }, h('p', {}, 'Soru ekledikçe hangi konularda eksiğin olduğu burada görünür.'), dugme('Soru ekle', () => { location.hash = '#/ekle'; }, { cins: 'ana', ikon: 'ekle' })));
     return null;

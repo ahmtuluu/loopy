@@ -1,7 +1,7 @@
 // Yapay zekâ isteğinin ve cevabının biçimi. Ağa çıkmaz, sağlayıcıdan bağımsız doğrular.
 import { YZ_HATA_M } from '../metinler.js';
 
-const SIKLAR = ['A', 'B', 'C', 'D', 'E'];
+export const SIKLAR = ['A', 'B', 'C', 'D', 'E'];
 
 // Sunucunun kendi metni ekrana basılmaz: anahtarın bir parçasını taşıyabilir.
 const MESAJ = {
@@ -39,16 +39,16 @@ sonuc: tek cümlelik sonuç.
 sik: bulduğun sonucun karşılığı olan şık. Hiçbir şık uymuyorsa "yok". Şıkları zorlama.
 ipucu1: en çok 2 cümle. Yalnız hangi konu ya da fikrin gerektiğini söyle. Sonucu, şıkkı ve ara değerleri yazma.
 ipucu2: en çok 2 cümle. Yalnız ilk adımı göster. Sonucu ve şıkkı yazma.`;
-const ROL = 'Sen YKS\'ye hazırlanan bir öğrenciye yardım eden sabırlı bir öğretmensin.';
+export const ROL = 'Sen YKS\'ye hazırlanan bir öğrenciye yardım eden sabırlı bir öğretmensin.';
 // Program: Türkiye Yüzyılı Maarif Modeli (mufredat.js KAYNAK). 2028 için resmî örnek YKS sorusu yayımlanmadı.
-const DUZEY = 'Öğrenci Türkiye Yüzyılı Maarif Modeli 9-12. sınıf programını görüyor; çözüm bu düzeydeki bir yolla bulunuyorsa o yolu kullan.';
+export const DUZEY = 'Öğrenci Türkiye Yüzyılı Maarif Modeli 9-12. sınıf programını görüyor; çözüm bu düzeydeki bir yolla bulunuyorsa o yolu kullan.';
 
 export const ANLATIM_ISTEGI = `${ROL} Görseldeki çoktan seçmeli soruyu çöz. ${DUZEY}
 ${KURAL}
 Alanlar:
 ${ALAN_ACIKLAMASI}`;
 
-const METIN_KURALI = `Türkçe yaz. Matematiği düz Unicode ile yaz: x², x³, √(x+1), ≤, ≥, π, ·, (a+b)/(c−d). LaTeX, $ işareti, ters bölü ve Markdown kullanma.`;
+export const METIN_KURALI = `Türkçe yaz. Matematiği düz Unicode ile yaz: x², x³, √(x+1), ≤, ≥, π, ·, (a+b)/(c−d). LaTeX, $ işareti, ters bölü ve Markdown kullanma.`;
 
 /** Benzer sorunun çözücüsü: soruyu ilk kez görür, yazarın cevabı burada geçmez. */
 export const metinAnlatimIstegi = ({ soru, siklar }) => `${ROL} Aşağıdaki çoktan seçmeli soruyu baştan kendin çöz. ${DUZEY}
@@ -118,14 +118,14 @@ export function sadelestir(metin) {
     .replace(/[ \t]+/g, ' ').trim();
 }
 
-const nesne = (metin) => {
+export const nesne = (metin) => {
   try {
     const o = JSON.parse(metin);
     if (o && typeof o === 'object' && !Array.isArray(o)) return o;
   } catch { /* aşağıda */ }
   throw new YzHatasi('bozuk');
 };
-const yazi = (v, n) => {
+export const yazi = (v, n) => {
   if (typeof v !== 'string' || !v.trim()) throw new YzHatasi('bozuk');
   return sadelestir(v).slice(0, n);
 };

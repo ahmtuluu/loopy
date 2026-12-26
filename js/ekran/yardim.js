@@ -5,13 +5,16 @@ import { ayarlar, ayarla } from '../durum.js';
 import { saglayiciAl, saglayiciVar } from '../servis/cozum-saglayici.js';
 import { seciliModel } from '../servis/yz-kur.js';
 import { guven } from '../mantik/yapay-zeka.js';
+import { ONAY_M } from '../metinler.js';
+
+/** Onay metninin sürümü. 1 (0.4 ve öncesi, true): yalnız fotoğraf. 2: ekrana yazılanlar da. */
+const ONAY = 2;
 
 async function izinAl() {
-  if (ayarlar.yzOnay) return true;
-  const c = await sor('Fotoğraf Google\'a gidecek', 'Yalnız bu sorunun fotoğrafı Gemini\'ye gönderilir. Ücretsiz kullanımda Google bu içeriği ürünlerini geliştirmek için kullanabilir ve insanlar inceleyebilir. Fotoğrafta adın, numaran ya da yüzün olmasın.',
-    [{ id: 'tamam', ad: 'Anladım, gönder', cins: 'ana' }]);
+  if (Number(ayarlar.yzOnay) >= ONAY) return true;
+  const c = await sor(ONAY_M.baslik, ONAY_M.metin, [{ id: 'tamam', ad: ONAY_M.tamam, cins: 'ana' }]);
   if (c !== 'tamam') return false;
-  await ayarla('yzOnay', true);
+  await ayarla('yzOnay', ONAY);
   return true;
 }
 
