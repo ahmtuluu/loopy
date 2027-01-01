@@ -119,10 +119,13 @@ export const ONAY_M = {
   hakkinda: 'Fotoğraflar ve yazdıkların bu cihazda durur. Yapay zekâ düğmesine basarsan o sorunun fotoğrafı, çözümüne baktırırsan yazdıkların da Google\'a gider. İzleme yoktur.',
 };
 
+/** İpucu ve çözüm beklerken. ikinci: ilk sonuç güvenilmez bulununca, "Çözümüme bak"ta da. */
+export const YZ_BEKLE_M = { soru: 'Soru okunuyor, biraz sürebilir', ikinci: 'Tekrar kontrol ediliyor, biraz daha sürebilir' };
+
 /** "Çözümüme bak" ve çözerken "Yazdığıma bak". */
 export const INCELE_M = {
   dugme: 'Çözümüme bak', baslik: 'Çözümün',
-  bekle: 'Yazdıkların okunuyor, bir dakika sürebilir',
+  bekle: 'Yazdıkların okunuyor, biraz sürebilir',
   bos: 'Ekranda yazın yok. Çözümünü soruya ya da yanına yazarsan bakabilirim.',
   hata: 'Hata burada başlıyor', yarim: 'Hata yok, burada kalmışsın', tamam: 'Çözümünde hata görünmüyor', eminDegil: 'Emin olamadım.',
   isaretHata: 'Buraya bak', isaretKaldi: 'Burada kalmışsın',

@@ -1,5 +1,5 @@
 // Gemini sağlayıcısı (Interactions API). Belgeler 26 Aralık 2026'da okundu:
-// aistudio.google.com/docs/models/gemini-helium, /structured-output, /image-understanding, /api-errors
+// aistudio.google.com/docs/models/gemini-helium, /thinking, /structured-output, /image-understanding, /api-errors
 // Belge örneklerindeki Api-Revision başlığı bilerek yok: tarayıcı ön isteği onunla 403 alıyor.
 // Yayımlanan uygulamada anahtar cihazda tutulmaz; araya kendi sunucun girer.
 import { incelemeIstegi, incelemeSemasi, incelemeDogrula } from '../mantik/inceleme.js';
@@ -8,6 +8,8 @@ import { YzHatasi, ANLATIM_ISTEGI, ANLATIM_SEMASI, KONU_SEMASI, BENZER_SEMASI, k
 export const VARSAYILAN_MODEL = 'gemini-helium';
 const ADRES = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const SURE = 120000;
+/** anlat ve incele'nin hızlı ilk denemesi. İki denemenin toplamı yine SURE'yi geçmez. */
+const HIZLI_SURE = 45000;
 const BEKLEMELER = [1500, 4000];
 const ENGEL = /safety|recitation|prohibited|spii|blocklist|content_blocked/i;
 
@@ -77,8 +79,9 @@ async function birKez(govde, anahtar, isaret, getir, sure) {
 }
 
 /** ayar(): { anahtar, model } döner. Anahtar yalnız istek anında okunur, burada tutulmaz. */
-export function geminiSaglayici(ayar, { getir = (...a) => fetch(...a), sure = SURE, beklemeler = BEKLEMELER } = {}) {
-  async function iste({ metin, gorsel, sema, dusunme, isaret }) {
+export function geminiSaglayici(ayar, { getir = (...a) => fetch(...a), sure = SURE, hizliSure = HIZLI_SURE, beklemeler = BEKLEMELER } = {}) {
+  /** kalan(): bu denemeye düşen süre (ms), 0 ise istek gitmez. tekrar: yoğunluk ve sunucu hatasında yineleme sayısı. */
+  async function iste({ metin, gorsel, sema, dusunme, isaret, kalan = () => sure, tekrar = beklemeler.length }) {
     const { anahtar, model } = await ayar();
     if (!anahtar) throw new YzHatasi('anahtar');
     if (globalThis.navigator?.onLine === false) throw new YzHatasi('internet');
@@ -90,19 +93,52 @@ export function geminiSaglayici(ayar, { getir = (...a) => fetch(...a), sure = SU
     });
     if (isaret?.aborted) throw new YzHatasi('iptal');
     for (let i = 0; ; i++) {
+      const ms = kalan();
+      if (ms <= 0) throw new YzHatasi('zaman');
       try {
-        return await birKez(govde, anahtar, isaret, getir, sure);
+        return await birKez(govde, anahtar, isaret, getir, ms);
       } catch (e) {
-        if (i >= beklemeler.length || !['yogun', 'sunucu'].includes(e.tur) || isaret?.aborted) throw e;
+        if (i >= tekrar || !['yogun', 'sunucu'].includes(e.tur) || isaret?.aborted) throw e;
         await bekle(beklemeler[i] * (1 + Math.random() * 0.3), isaret);
       }
     }
   }
+  /**
+   * Az düşünen hızlı istek; sonuç güvenilmezse bir kez 'high' ile yeniden. Hızlı deneme süreye takılırsa aynı düzeyle kalan sürede.
+   * İkinci istek sonuç vermezse ilk geçerli sonuç döner; ekran onun uyarısını zaten gösterir.
+   */
+  async function ikiAsamali({ istek, dusunme, coz, guvenilir, isaret, ikinci }) {
+    const bas = performance.now();
+    // Sona birkaç saniye kaldıysa yeni istek yalnız kota harcar.
+    const kalan = () => { const k = sure - (performance.now() - bas); return k < sure / 20 ? 0 : k; };
+    const hizli = dusunme === 'low';
+    let ilk = null, yeniden = 'high';
+    try {
+      ilk = coz(await iste({ ...istek, dusunme, isaret, kalan: () => (hizli ? Math.min(hizliSure, kalan()) : kalan()) }));
+      if (guvenilir(ilk)) return ilk;
+    } catch (e) {
+      if (hizli && e.tur === 'zaman') yeniden = dusunme;
+      else if (!['bozuk', 'yarim'].includes(e.tur)) throw e;
+    }
+    ikinci?.();
+    try {
+      return coz(await iste({ ...istek, dusunme: yeniden, isaret, kalan, tekrar: 0 }));
+    } catch (e) {
+      if (!ilk || e.tur === 'iptal') throw e;
+      return ilk;
+    }
+  }
+  const sikTutuyor = (r, dogru) => r.sik !== null && (!dogru || r.sik === dogru);
+
   return {
     ad: 'Gemini',
-    // Kayıtlı doğru şık bilerek gönderilmez: model ona uydurma gerekçe yazmasın, karşılaştırma anlamlı kalsın.
-    async anlat({ gorsel, isaret }) {
-      return anlatimDogrula(await iste({ metin: ANLATIM_ISTEGI, gorsel, sema: ANLATIM_SEMASI, dusunme: 'high', isaret }));
+    // Kayıtlı doğru şık bilerek gönderilmez, yalnız burada karşılaştırılır: model ona uydurma gerekçe yazmasın.
+    // Kayıtlı cevap yoksa karşılaştırma yapılamaz, baştan biraz daha çok düşündürülür.
+    anlat({ gorsel, dogru, isaret, ikinci }) {
+      return ikiAsamali({
+        istek: { metin: ANLATIM_ISTEGI, gorsel, sema: ANLATIM_SEMASI }, dusunme: dogru ? 'low' : 'medium',
+        coz: anlatimDogrula, guvenilir: (r) => sikTutuyor(r, dogru), isaret, ikinci,
+      });
     },
     async konuOner({ gorsel, konular, isaret }) {
       return konuDogrula(await iste({ metin: konuIstegi(konular), gorsel, sema: KONU_SEMASI, dusunme: 'low', isaret }), konular);
@@ -124,9 +160,12 @@ export function geminiSaglayici(ayar, { getir = (...a) => fetch(...a), sure = SU
         }
       }
     },
-    /** Tek istek. gorsel: soru ve el yazısı birlikte. kip: 'tam' (cevaptan sonra) | 'ara' (çözerken, sonuç söylenmez). */
-    async incele({ gorsel, kip, isaret }) {
-      return incelemeDogrula(await iste({ metin: incelemeIstegi(kip), gorsel, sema: incelemeSemasi(kip), dusunme: 'high', isaret }), kip);
+    /** gorsel: soru ve el yazısı birlikte. kip: 'tam' (cevaptan sonra) | 'ara' (çözerken, sonuç söylenmez). */
+    incele({ gorsel, kip, dogru, isaret, ikinci }) {
+      return ikiAsamali({
+        istek: { metin: incelemeIstegi(kip), gorsel, sema: incelemeSemasi(kip) }, dusunme: 'low',
+        coz: (m) => incelemeDogrula(m, kip), guvenilir: (r) => r.emin !== 'dusuk' && sikTutuyor(r, dogru), isaret, ikinci,
+      });
     },
     async dene({ isaret } = {}) { await iste({ metin: 'Yalnız "tamam" yaz.', dusunme: 'minimal', isaret }); },
   };

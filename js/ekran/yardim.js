@@ -5,7 +5,7 @@ import { ayarlar, ayarla } from '../durum.js';
 import { saglayiciAl, saglayiciVar } from '../servis/cozum-saglayici.js';
 import { seciliModel } from '../servis/yz-kur.js';
 import { guven } from '../mantik/yapay-zeka.js';
-import { ONAY_M } from '../metinler.js';
+import { ONAY_M, YZ_BEKLE_M } from '../metinler.js';
 
 /** Onay metninin sürümü. 1 (0.4 ve öncesi, true): yalnız fotoğraf. 2: ekrana yazılanlar da. */
 const ONAY = 2;
@@ -18,16 +18,18 @@ async function izinAl() {
   return true;
 }
 
-/** İsteği `yer` içinde bekletir. Başarıda sonucu, iptal ve hatada null döner; hata mesajı yerinde kalır. */
+/** İsteği `yer` içinde bekletir. Başarıda sonucu, iptal ve hatada null döner; hata mesajı yerinde kalır.
+ * is(saglayici, isaret, ikinci): ikinci() bekleme yazısını değiştirir. */
 export async function yzIste(yer, bekleme, is) {
   if (yer.dataset.mesgul || !await izinAl()) return null;
   const kes = new AbortController();
   yer.dataset.mesgul = '1';
-  yer.replaceChildren(h('div', { class: 'bekle' }, h('i', { class: 'donen', 'aria-hidden': 'true' }), h('span', {}, bekleme),
+  const yazi = h('span', {}, bekleme);
+  yer.replaceChildren(h('div', { class: 'bekle' }, h('i', { class: 'donen', 'aria-hidden': 'true' }), yazi,
     dugme('İptal', () => kes.abort(), { cins: 'sade', id: 'yz-iptal' })));
   yer.yzKes = () => kes.abort();
   try {
-    const sonuc = await is(saglayiciAl(), kes.signal);
+    const sonuc = await is(saglayiciAl(), kes.signal, () => { yazi.textContent = YZ_BEKLE_M.ikinci; });
     yer.replaceChildren();
     return sonuc;
   } catch (e) {
@@ -41,7 +43,7 @@ async function anlatimAl(yer, soru, foto, yeniden = false) {
   const eski = yeniden ? null : await depo.anlatim(soru.id);
   if (eski) return eski;
   if (!saglayiciVar()) return null;
-  const a = await yzIste(yer, 'Soru okunuyor, bir dakika sürebilir', (s, isaret) => s.anlat({ gorsel: foto.blob, isaret }));
+  const a = await yzIste(yer, YZ_BEKLE_M.soru, (s, isaret, ikinci) => s.anlat({ gorsel: foto.blob, dogru: soru.dogru, isaret, ikinci }));
   if (!a) return null;
   const kayit = { soruId: soru.id, ...a, model: seciliModel(), zaman: Date.now() };
   await depo.anlatimYaz(kayit);

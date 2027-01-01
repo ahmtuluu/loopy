@@ -13,11 +13,11 @@ import { INCELE_M as M } from '../metinler.js';
 const hataYaz = (yer) => (e) => yer.replaceChildren(h('p', { class: 'hata', role: 'alert' }, depo.hataMetni(e)));
 const uyari = (yazi) => h('p', { class: 'uyari-satiri' }, simge('uyari'), h('span', {}, yazi));
 
-/** Görüntüyü hazırlar, tek istek atar, kutuyu yazıya oturtur. İptal ve hatada null. */
-async function iste(yer, foto, cizgiler, kip) {
-  const r = await yzIste(yer, M.bekle, async (s, isaret) => {
+/** Görüntüyü hazırlar, baktırır, kutuyu yazıya oturtur. İptal ve hatada null. */
+async function iste(yer, { soru, foto }, cizgiler, kip) {
+  const r = await yzIste(yer, M.bekle, async (s, isaret, ikinci) => {
     const { blob, alan } = await birlesikResim(foto.blob, cizgiler);
-    const c = await s.incele({ gorsel: blob, kip, isaret });
+    const c = await s.incele({ gorsel: blob, kip, dogru: soru.dogru, isaret, ikinci });
     return { ...c, kutu: kutuOturt(c.kutu, alan, cizgiler) };
   });
   return r && { ...r, imza: cizimImzasi(cizgiler) };
@@ -30,7 +30,7 @@ export async function incelemeAl(yer, { soru, foto, tahta, secilen, yeniden = fa
   const eski = yeniden ? null : await depo.inceleme(soru.id);
   if (eski?.imza === cizimImzasi(cizgiler)) return eski;
   if (!saglayiciVar()) return null;
-  const r = await iste(yer, foto, cizgiler, 'tam');
+  const r = await iste(yer, { soru, foto }, cizgiler, 'tam');
   if (!r) return null;
   const kayit = { soruId: soru.id, cizgiler, secilen, ...r, model: seciliModel(), zaman: Date.now() };
   await depo.incelemeYaz(kayit);
@@ -95,7 +95,7 @@ export function araKutusu({ soru, foto, tahta, bakilan, alindi }) {
     const cizgiler = sadeCizgiler(tahta.defter.cizgiler);
     if (!cizgiler.length) { bildir(M.bos); return; }
     if (bakilan?.imza === cizimImzasi(cizgiler)) { goster(bakilan); return; }
-    const r = await iste(yer, foto, cizgiler, 'ara');
+    const r = await iste(yer, { soru, foto }, cizgiler, 'ara');
     if (!r || !kutu.isConnected || kutu.hidden) return;
     await alindi(r);
     bakilan = r;
